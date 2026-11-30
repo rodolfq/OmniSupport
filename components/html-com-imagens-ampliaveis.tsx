@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Attachment } from '@/lib/types';
 import { AttachmentPreviewModal } from '@/components/attachment-gallery';
-import { cn } from '@/lib/utils';
+import { cn, preserveBlankLines } from '@/lib/utils';
 
 // HTML de nota/mensagem (vindo do editor rico) em que as imagens coladas no
 // texto abrem no mesmo modal das outras fotos da aplicação
@@ -96,7 +96,7 @@ export function HtmlComImagensAmpliaveis({ html, className, as = 'div' }: HtmlCo
         )}
         onClick={abrir}
         onKeyDown={aoTeclar}
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={{ __html: preserveBlankLines(html) }}
       />
       <AttachmentPreviewModal attachment={imagemAberta} onClose={fechar} />
     </>

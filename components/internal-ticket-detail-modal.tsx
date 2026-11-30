@@ -515,8 +515,17 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
     return () => clearTimeout(handler);
   }, [showLinkTicketModal, ticketSearch, linkedTickets]);
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(e.target.files || []);
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    addNoteAttachments(Array.from(e.target.files || []));
+  };
+
+  // Imagem colada (Ctrl+V) ou arrastada para o campo da nota vira ANEXO, igual
+  // à nota do chamado (2026-11-26, pedido do usuário). Antes ela entrava
+  // embutida no texto do editor e atrapalhava a digitação; no histórico o
+  // anexo de imagem já aparece como imagem (ChatAttachmentList).
+  const handleNotePasteImages = (files: File[]) => { addNoteAttachments(files); };
+
+  const addNoteAttachments = async (selected: File[]) => {
     if (selected.length === 0) return;
 
     // Barra ANTES de ler o arquivo — sem isso, o erro (413 do proxy pra
@@ -1878,7 +1887,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                 ))}
               </div>
             )}
-            <RichEditor key={composerKey} toolbar="basic" content="" onChange={onNoteDraft} placeholder="Digite sua nota interna... (@ para marcar alguém)" minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} />
+            <RichEditor key={composerKey} toolbar="basic" content="" onChange={onNoteDraft} placeholder="Digite sua nota interna... (@ para marcar alguém)" minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} onPasteImages={handleNotePasteImages} />
             <div className="flex justify-between items-center mt-3">
               <button onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="px-3 py-1 rounded-lg text-xs font-bold border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-card)] flex items-center gap-1 disabled:opacity-50">
                 {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />} {isUploading ? 'ENVIANDO...' : 'ANEXAR'}

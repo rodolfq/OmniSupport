@@ -8,7 +8,7 @@ import { motion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { Ticket, TicketStatus, User as UserType, Message, UserRole, StatusConfig, Company, Attachment, PriorityConfig, CategoryConfig, RequestTypeConfig, ProductConfig, InternalTicket, Permission, TicketEvaluation, InternalTicketQueue } from '@/lib/types';
 import { statusesForQueue } from '@/lib/internal-queue-statuses';
-import { cn, selectableOptions, linkifyPlainUrls, htmlHasContent } from '@/lib/utils';
+import { cn, selectableOptions, linkifyPlainUrls, htmlHasContent, preserveBlankLines } from '@/lib/utils';
 import { useApp } from '@/app/app-context';
 import { Star, MoreHorizontal, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { TicketMergeModal } from './ticket-merge-modal';
@@ -2268,7 +2268,7 @@ const loadMessages = async () => {
                            {isEditingDescription ? (
                              <RichEditor toolbar="basic" content={ticketDescription} onChange={setTicketDescription} minHeight="300px" />
                            ) : (
-                             <div className="rich-html text-sm font-medium text-[var(--text-secondary)] leading-relaxed prose prose-sm max-w-none prose-p:my-2 prose-img:rounded-xl prose-img:border" dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(ticketDescription) }} />
+                             <div className="rich-html text-sm font-medium text-[var(--text-secondary)] leading-relaxed prose prose-sm max-w-none prose-p:my-2 prose-img:rounded-xl prose-img:border" dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(preserveBlankLines(ticketDescription)) }} />
                            )}
                        </div>
                      )}
@@ -2819,7 +2819,7 @@ const loadMessages = async () => {
                             {htmlHasContent(m.text) && (
                             <div
                               className="rich-html p-3 rounded-2xl text-sm leading-relaxed shadow-sm prose prose-sm max-w-none min-w-0 [overflow-wrap:anywhere] bg-[var(--surface-warning)] border border-[var(--border-alert)] text-[var(--text-warning)] border-l-4 border-l-amber-400 prose-amber"
-                              dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(m.text) }}
+                              dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(preserveBlankLines(m.text)) }}
                             />
                             )}
                             {/* Imagem aparece em si (não como "anexo" com nome), igual às
@@ -3016,7 +3016,7 @@ const loadMessages = async () => {
                                ? "bg-[var(--surface-warning)] border border-[var(--border-alert)] text-[var(--text-warning)] border-l-4 border-l-amber-400 prose-amber"
                                : "bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-secondary)]"
                            )}
-                           dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(m.text) }}
+                           dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(preserveBlankLines(m.text)) }}
                            />
                            {/* Check azul: cliente leu via WhatsApp ("Prosseguir") — 2026-10-21. */}
                            {!isInternal && m.readByCustomerAt && (

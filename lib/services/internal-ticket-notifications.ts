@@ -44,8 +44,13 @@ function textToEmailHtml(text: string): string {
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .trim()
     .slice(0, 1500);
-  return plain.split(/\n+/).map(l => l.trim()).filter(Boolean)
-    .map(l => `<p style="margin:0 0 6px;">${escapeHtml(l)}</p>`).join('');
+  // Linha em branco da nota continua em branco no e-mail (2026-11-29) — várias
+  // seguidas viram uma só. Antes toda linha vazia era descartada.
+  const lines = plain.split('\n').map(l => l.trim())
+    .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''));
+  return lines
+    .map(l => l ? `<p style="margin:0 0 6px;">${escapeHtml(l)}</p>` : '<p style="margin:0 0 6px;">&nbsp;</p>')
+    .join('');
 }
 
 export type InternalTicketChangeKind = 'note' | 'change' | 'created';

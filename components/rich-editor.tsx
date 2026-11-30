@@ -450,9 +450,18 @@ export function RichEditor({ content, onChange, placeholder = 'Comece a digitar.
       // Arrastar imagem do computador pra dentro do editor — mesmo destino do
       // colar. Arrasto interno (mover um trecho do próprio texto) passa direto.
       handleDrop: (view, event, _slice, moved) => {
-        if (moved || isSimple) return false;
+        if (moved) return false;
         const files = imageFilesFrom(event.dataTransfer?.files);
         if (files.length === 0) return false;
+        // Com onPasteImages, arrastar também vira anexo (antes só o colar
+        // respeitava o callback, e a imagem arrastada entrava no texto).
+        const callback = onPasteImagesRef.current;
+        if (callback) {
+          event.preventDefault();
+          callback(files);
+          return true;
+        }
+        if (isSimple) return false;
         const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
         event.preventDefault();
         insertUploadedImages(files, coords?.pos ?? view.state.selection.from);

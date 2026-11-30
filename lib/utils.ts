@@ -214,6 +214,21 @@ export function htmlToWhatsAppText(html: string): string {
     .trim();
 }
 
+// Linha em branco do editor rico continua em branco fora dele (2026-11-29,
+// pedido do usuário). O editor não dá margem a parágrafo, então a linha vazia
+// que a pessoa vê digitando é um <p></p> (Enter) ou um <br> no fim do
+// parágrafo (Shift+Enter): dentro do editor o ProseMirror dá altura aos dois,
+// mas no HTML exibido fora dele o navegador os colapsa e a nota aparece
+// "grudada". Usado em toda exibição de texto rico (classe .rich-html). A
+// ordem importa: o <br> final é dobrado ANTES de o parágrafo vazio ganhar o
+// seu <br>, senão a linha vazia contaria duas vezes.
+export function preserveBlankLines(html: string): string {
+  if (!html) return html;
+  return html
+    .replace(/<br\s*\/?>(\s*)<\/p>/gi, '<br><br>$1</p>')
+    .replace(/<p(\s[^>]*)?>\s*<\/p>/gi, '<p$1><br></p>');
+}
+
 // Vira link clicável qualquer URL solta no meio de HTML (usado antes de
 // dangerouslySetInnerHTML) — necessário pra conteúdo que não passou pelo
 // RichEditor (que já converte link digitado em <a> de verdade), como as

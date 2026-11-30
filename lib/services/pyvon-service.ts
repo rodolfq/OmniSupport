@@ -11,6 +11,7 @@ import { storeAttachmentBuffer, remuxAudioForSeeking } from './attachment-storag
 import { transcribeMessageAudio, isAudioAttachment, isTranscriptionEnabled } from './transcription-service';
 import { isCrisisModeEnabled, recordCrisisModeMessage, getCrisisModeMessage } from './crisis-mode-service';
 import { resolveReplyQuote } from './chat-reply';
+import { isProsseguirReply, stripSenderSignature } from '../pyvon-prosseguir';
 import type { Attachment } from '@/lib/types';
 
 /**
@@ -361,7 +362,7 @@ export class PyvonService {
          WHERE id = $1`,
         [session.id]
       );
-      const isProsseguir = text.trim().toLowerCase().replace(/[.,!?]+$/, '') === 'prosseguir';
+      const isProsseguir = isProsseguirReply(text);
       if (pendingText && isProsseguir) {
         this.sendAutomaticNoteReply(instanceId, session, pendingText, pendingAuthorId).catch(err => {
           console.error('[Pyvon] Falha ao enviar nota automática após "Prosseguir":', err);
@@ -1052,7 +1053,9 @@ export class PyvonService {
   // Devolve true quando tratou a mensagem (o chamador não abre conversa).
   private static async tryRecordSurveyAnswer(payload: PyvonInboundPayload, variants: string[], messageIdStr: string): Promise<boolean> {
     if (payload.type && payload.type !== 'text') return false;
-    const answer = String(payload.content || '').trim().replace(/[.!]+$/, '');
+    // Assinatura "*Nome*:" de WhatsApp compartilhado na 1ª linha não conta
+    // (caso ELITHIUM, 2026-11-27 — ver lib/pyvon-prosseguir.ts).
+    const answer = stripSenderSignature(String(payload.content || '')).trim().replace(/[.!]+$/, '');
     if (answer !== '0' && answer !== '1') return false;
 
     if (await this.findOpenSession(variants, payload.cadastro_id)) return false;
@@ -1389,8 +1392,9 @@ export class PyvonService {
   // NULL) e devolve false — cai no fluxo normal, que cria a conversa pro
   // analista intervir manualmente.
   private static async tryClaimProsseguir(payload: PyvonInboundPayload, variants: string[], instanceId: string): Promise<boolean> {
-    const text = String(payload.content || '').trim().toLowerCase().replace(/[.,!?]+$/, '');
-    if (text !== 'prosseguir') return false;
+    // Aceita a assinatura "*Nome*:" de WhatsApp compartilhado na 1ª linha
+    // (ver lib/pyvon-prosseguir.ts).
+    if (!isProsseguirReply(String(payload.content || ''))) return false;
 
     const alreadyOpen = await this.findOpenSession(variants, payload.cadastro_id);
     if (alreadyOpen) return false;
