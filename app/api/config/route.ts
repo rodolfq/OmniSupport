@@ -259,6 +259,30 @@ const TIPOS_COM_PERMISSAO_PROPRIA: Record<string, string> = {
 // Set e ganha o próprio bloco abaixo.
 const TIPOS_SOMENTE_ADMIN = new Set(['crisis-mode']);
 
+// Escopos (ticket / internal_ticket) que uma escrita de status toca — para a
+// permissão internal:statuses_manage (2026-11-30) valer SÓ em status de
+// ticket interno. Para editar/renomear/excluir/reordenar, o escopo vem do
+// próprio cadastro (nunca só do corpo): sem isso daria para mudar um status
+// de CHAMADO mandando scope='internal_ticket' na requisição.
+async function escoposDaEscritaDeStatus(body: any): Promise<Set<string>> {
+  const escopos = new Set<string>();
+  const ids: string[] = [];
+  if (body?.action === 'reorder' && Array.isArray(body.items)) {
+    for (const it of body.items) if (it?.id) ids.push(String(it.id));
+  } else if (body?.status) {
+    if (body.status.id) ids.push(String(body.status.id));
+    if (body.action === 'save' && body.status.scope) escopos.add(String(body.status.scope));
+    if (body.status.parentStatusId) ids.push(String(body.status.parentStatusId));
+  }
+  if (ids.length > 0) {
+    const r = await query('SELECT DISTINCT scope FROM public.config_statuses WHERE id::text = ANY($1)', [ids]);
+    for (const row of r.rows) escopos.add(row.scope);
+  }
+  // Nada identificável = não libera pela permissão de escopo.
+  if (escopos.size === 0) escopos.add('desconhecido');
+  return escopos;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -285,7 +309,14 @@ export async function POST(request: Request) {
         // Configurações e `settings:system` é a de "Geral do sistema" — o
         // perfil "Acesso", que administra hoje, tem só a segunda. Exigir
         // apenas uma delas tiraria acesso de quem já administra.
-        const pode = permissions.includes('settings:write') || permissions.includes('settings:system');
+        let pode = permissions.includes('settings:write') || permissions.includes('settings:system');
+        // Criar/editar status de TICKET INTERNO tem permissão própria
+        // (internal:statuses_manage, 2026-11-30). Vale só se tudo o que a
+        // escrita toca for de escopo internal_ticket.
+        if (!pode && type === 'statuses' && permissions.includes('internal:statuses_manage')) {
+          const escopos = await escoposDaEscritaDeStatus(body);
+          pode = escopos.size === 1 && escopos.has('internal_ticket');
+        }
         if (!pode) {
           return NextResponse.json(
             { error: 'Você não tem permissão para alterar configurações do sistema.' },

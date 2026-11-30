@@ -67,7 +67,12 @@ export default function SettingsPage() {
   // dos grupos, sem o resto que settings:system também libera em outras
   // telas (Integrações, Log de Auditoria...).
   const canManageTicketConfig = hasPermission(Permission.SETTINGS_SYSTEM) || hasPermission(Permission.SETTINGS_SYSTEM_TICKETS);
-  const canManageInternalConfig = hasPermission(Permission.SETTINGS_SYSTEM) || hasPermission(Permission.SETTINGS_SYSTEM_INTERNAL);
+  // Esforço/Desfecho: só com a permissão de cadastro de Tickets Internos.
+  const canManageInternalClassification = hasPermission(Permission.SETTINGS_SYSTEM) || hasPermission(Permission.SETTINGS_SYSTEM_INTERNAL);
+  // O grupo "Ticket interno" também abre para quem só cria/edita status de
+  // ticket interno (internal:statuses_manage, 2026-11-30) — essa pessoa vê a
+  // Gestão de Status, mas não Esforço/Desfecho.
+  const canManageInternalConfig = canManageInternalClassification || hasPermission(Permission.INTERNAL_STATUSES_MANAGE);
   // Chave Chamados / Ticket interno da aba Sistema: mostra um grupo por vez quando o usuário tem os dois.
   const [systemGroup, setSystemGroup] = useState<'tickets' | 'internal'>('tickets');
   // A aba WhatsApp usa WhatsAppChannelManager: canal Baileys fixo (QR Code,
@@ -310,7 +315,7 @@ export default function SettingsPage() {
                 {canManageInternalConfig && (!canManageTicketConfig || systemGroup === 'internal') && (
                   <>
                     <StatusManager allowedScopes={['internal_ticket']} />
-                    <TicketClassificationManager />
+                    {canManageInternalClassification && <TicketClassificationManager />}
                   </>
                 )}
              </div>

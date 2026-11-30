@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ListChecks, CircleCheck, ChevronDown, ChevronRight, GripVertical, Lock } from 'lucide-react';
-import { StatusConfig, UserRole } from '@/lib/types';
+import { StatusConfig, UserRole, Permission } from '@/lib/types';
 import { ConfigService } from '@/lib/services/config-service';
 import { useQueryClient } from '@tanstack/react-query';
 import { STATUS_COLOR_PALETTE, findStatusColor } from '@/lib/status-colors';
@@ -46,12 +46,18 @@ interface StatusManagerProps {
 }
 
 export function StatusManager({ allowedScopes }: StatusManagerProps = {}) {
-  const { currentUser } = useApp();
+  const { currentUser, hasPermission } = useApp();
   const queryClient = useQueryClient();
-  const isAdmin = currentUser?.role === UserRole.ADMIN;
   const visibleScopes = allowedScopes ? SCOPES.filter(s => allowedScopes.includes(s.value)) : SCOPES;
 
   const [scope, setScope] = useState<Scope>(visibleScopes[0]?.value || 'ticket');
+  // Quem pode criar/editar status do escopo aberto. Antes era só o PAPEL
+  // Administrador, ignorando o perfil (2026-11-30): status de ticket interno
+  // passou a valer também com internal:statuses_manage. Status de chamado
+  // continua só com o Administrador. O servidor (/api/config) confere de novo.
+  // O nome `isAdmin` ficou por ser usado em todo o componente.
+  const isAdmin = currentUser?.role === UserRole.ADMIN
+    || (scope === 'internal_ticket' && hasPermission(Permission.INTERNAL_STATUSES_MANAGE));
   const [statuses, setStatuses] = useState<StatusConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -94,7 +100,7 @@ export function StatusManager({ allowedScopes }: StatusManagerProps = {}) {
   const handleAddStatus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) {
-      toast.error('Apenas administradores podem cadastrar status.');
+      toast.error('Você não tem permissão para cadastrar status.');
       return;
     }
     if (!newLabel.trim()) return;

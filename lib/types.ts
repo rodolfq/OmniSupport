@@ -166,6 +166,13 @@ export enum Permission {
   // Marcar/desmarcar "Prioridade máxima na fila" no ticket interno
   // (2026-11-23). Backfill: quem tinha internal:queues_manage.
   INTERNAL_QUEUE_PRIORITY = 'internal:queue_priority',
+  // Criar, renomear, recolorir, excluir e reordenar STATUS de ticket interno
+  // (Configurações > Geral > Ticket interno > Gestão de Status), 2026-11-30.
+  // Antes a tela liberava isso só para o PAPEL Administrador, ignorando o
+  // perfil — o gestor do Desenvolvimento escolhia os status de cada fila, mas
+  // não conseguia criar status novo. Não vale para status de chamado. Sem
+  // backfill: é concedida a quem precisar.
+  INTERNAL_STATUSES_MANAGE = 'internal:statuses_manage',
   // Aba "Chamados Vinculados" dentro do ticket interno: ver, vincular e
   // desvincular chamados por ali (2026-11-30). A aba tinha sido removida em
   // 2026-11-24 e voltou só para quem tiver esta permissão. SEM backfill de
