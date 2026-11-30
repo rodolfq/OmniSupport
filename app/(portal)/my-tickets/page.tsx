@@ -371,8 +371,8 @@ export default function MyTicketsPage() {
       if (!currentUser || !canSeeInternal || ticketMode !== 'internal') return;
       setLoadingInternal(true);
       try {
-        // scope=mine: o servidor resolve "meus" pela sessão (responsável ou
-        // criador), em vez de o id do usuário viajar na querystring.
+        // scope=mine: o servidor resolve "meus" pela sessão (só onde a pessoa
+        // é a responsável), em vez de o id do usuário viajar na querystring.
         const res = await fetch('/api/internal-tickets?action=list&scope=mine');
         if (!res.ok) throw new Error('Falha ao carregar tickets internos.');
         const data = await res.json();
@@ -727,7 +727,6 @@ export default function MyTicketsPage() {
                   // próprio nome em cor neutra — nunca "Novo" por engano.
                   const statusAtual = it.status || 'Novo';
                   const meta = internalStatusMeta[statusAtual] || { label: statusAtual, color: 'bg-[var(--surface-pill)] text-[var(--text-secondary)]' };
-                  const isCreatorOnly = it.creatorId === currentUser?.id && it.assigneeId !== currentUser?.id;
                   const responsavel = it.assigneeId ? analystsById.get(it.assigneeId) : undefined;
                   const nomeResponsavel = responsavel?.name || (loadingAnalysts ? 'Carregando…' : 'Usuário não encontrado');
                   // Tickets antigos não têm fila (só a equipe da forma anterior).
@@ -775,11 +774,6 @@ export default function MyTicketsPage() {
                             <span className="sr-only">Fila: </span>
                             {nomeFila}
                           </span>
-                          {isCreatorOnly && (
-                            <span className="bg-[var(--surface-pill)] text-[var(--text-tertiary)] px-2 py-1 rounded-md text-[9px] font-semibold uppercase tracking-widest">
-                              Aberto por você
-                            </span>
-                          )}
                           {(it.tags || []).map(tag => (
                             <span key={tag} className="bg-[var(--surface-pill)] text-[var(--text-tertiary)] px-2 py-1 rounded-md text-[9px] font-semibold uppercase tracking-widest flex items-center gap-1.5">
                               <Tag size={10} />

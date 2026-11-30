@@ -176,6 +176,17 @@ export interface InternalTicketCreateDraft { title?: string; description?: strin
 // espaço reservado ao lado dos status, para eles terminarem onde o painel começa.
 const HISTORY_PANEL_WIDTH = "md:w-[380px] lg:w-[440px] xl:w-[520px] 2xl:w-[600px]";
 
+// Largura escolhida arrastando a borda esquerda do painel (2026-11-30, pedido
+// do usuário: em monitor ultra-wide o histórico ficava espremido). Fica numa
+// variável CSS no modal, e o clamp() mantém os limites mesmo quando a janela
+// muda de tamanho depois (sem JS): histórico com no mínimo 320px e o conteúdo
+// principal com no mínimo 420px. Só vale do md em diante; no celular o painel
+// continua ocupando a largura toda. Duplo clique na borda volta ao padrão.
+const HISTORY_PANEL_CUSTOM_WIDTH = "md:w-[clamp(320px,var(--history-w),calc(100%_-_420px))]";
+const HISTORY_MIN_WIDTH = 320;
+const MAIN_MIN_WIDTH = 420;
+const historyWidthKey = (userId?: string) => `internal-ticket-history-width:${userId || 'anon'}`;
+
 export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCreated }: {
   ticketRef: string;
   onClose: () => void;
@@ -198,6 +209,10 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // automático de alteração não se edita. A regra de verdade é no servidor
   // (delete-message / edit-message em app/api/internal-tickets/route.ts).
   const canManageMessages = hasPermission(Permission.INTERNAL_TICKETS_EDIT);
+  // Aba "Chamados Vinculados" (2026-11-30): só com a permissão própria, que
+  // nasce desmarcada em todo perfil. Vincular/desvincular por ela exige também
+  // poder editar o ticket interno.
+  const canSeeLinkedTickets = hasPermission(Permission.INTERNAL_LINKED_TICKETS);
   const canEditMessage = (m: Message) => canManageMessages && m.type !== 'system' && m.type !== 'system_log';
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
@@ -246,11 +261,95 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   const [composerKey, setComposerKey] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [previewAttachments, setPreviewAttachments] = useState<Attachment[]>([]);
-  const [activeTab, setActiveTab] = useState<'description' | 'attachments' | 'status-time' | 'history'>('description');
+  const [activeTab, setActiveTab] = useState<'description' | 'linked' | 'attachments' | 'status-time' | 'history'>('description');
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   // Mesmo painel e mesmo botão do chamado do cliente (ticket-detail-modal.tsx):
   // abre em ~90vw e o botão expande para tela cheia.
   const [isFocused, setIsFocused] = useState(false);
+
+  // Largura do painel de Histórico definida pelo usuário (null = padrão
+  // responsivo). Lida do navegador depois de montar, por pessoa.
+  const modalRootRef = React.useRef<HTMLDivElement>(null);
+  const historyPanelRef = React.useRef<HTMLDivElement>(null);
+  const [historyWidth, setHistoryWidth] = useState<number | null>(null);
+  const [resizingHistory, setResizingHistory] = useState(false);
+  useEffect(() => {
+    try {
+      const salvo = Number(localStorage.getItem(historyWidthKey(currentUser?.id)));
+      setHistoryWidth(Number.isFinite(salvo) && salvo >= HISTORY_MIN_WIDTH ? salvo : null);
+    } catch { /* storage bloqueado: fica no padrão */ }
+  }, [currentUser?.id]);
+
+  const persistHistoryWidth = useCallback((w: number | null) => {
+    setHistoryWidth(w);
+    try {
+      if (w == null) localStorage.removeItem(historyWidthKey(currentUser?.id));
+      else localStorage.setItem(historyWidthKey(currentUser?.id), String(Math.round(w)));
+    } catch { /* sem storage: vale só nesta abertura */ }
+  }, [currentUser?.id]);
+
+  // Limita ao espaço real do momento (o clamp do CSS repete a regra depois).
+  const clampHistoryWidth = (w: number) => {
+    const total = historyPanelRef.current?.parentElement?.getBoundingClientRect().width || 0;
+    const max = Math.max(HISTORY_MIN_WIDTH, total - MAIN_MIN_WIDTH);
+    return Math.min(Math.max(w, HISTORY_MIN_WIDTH), max);
+  };
+
+  // Arrastar: a largura vai direto na variável CSS (1x por quadro), sem
+  // re-renderizar o modal inteiro a cada movimento; o estado só é gravado ao soltar.
+  const onHistoryResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !historyPanelRef.current) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = historyPanelRef.current.getBoundingClientRect().width;
+    let current = startW;
+    let frame = 0;
+    modalRootRef.current?.style.setProperty('--history-w', `${startW}px`);
+    setHistoryWidth(startW); // liga a classe da largura customizada
+    setResizingHistory(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev: PointerEvent) => {
+      // Painel fica à direita: puxar a borda para a esquerda AUMENTA a largura.
+      current = clampHistoryWidth(startW + (startX - ev.clientX));
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        modalRootRef.current?.style.setProperty('--history-w', `${current}px`);
+      });
+    };
+    const onUp = () => {
+      if (frame) cancelAnimationFrame(frame);
+      modalRootRef.current?.style.setProperty('--history-w', `${current}px`);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      setResizingHistory(false);
+      persistHistoryWidth(current);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  };
+
+  // Teclado: setas ajustam de 32 em 32px; Home volta ao padrão.
+  const onHistoryResizeKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const atual = historyWidth ?? historyPanelRef.current?.getBoundingClientRect().width ?? 440;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      persistHistoryWidth(clampHistoryWidth(atual + (e.key === 'ArrowLeft' ? 32 : -32)));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      persistHistoryWidth(null);
+    }
+  };
 
   const [formTitle, setFormTitle] = useState(creating?.title || '');
   const [formDescription, setFormDescription] = useState(creating?.description || '');
@@ -921,6 +1020,17 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
     }
   };
 
+  const handleUnlinkTicket = async (regularTicketId: string) => {
+    if (!ticket) return;
+    try {
+      await InternalTicketService.unlink(regularTicketId, ticket.uuid);
+      toast.success('Chamado desvinculado');
+      setLinkedTickets(prev => prev.filter(t => t.id !== regularTicketId));
+    } catch (error) {
+      toast.error('Erro ao desvincular chamado');
+    }
+  };
+
   const handleLinkTicket = async (regularTicketId: string) => {
     if (!ticket) return;
     try {
@@ -1107,6 +1217,8 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
         exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
         onClick={(e) => e.stopPropagation()}
+        ref={modalRootRef}
+        style={historyWidth != null ? ({ ['--history-w']: `${historyWidth}px` } as React.CSSProperties) : undefined}
         className={cn(
           // Só a largura transita por CSS — ver o mesmo comentário em
           // ticket-detail-modal.tsx (fechar sumia sem animar, 2026-11-13).
@@ -1250,7 +1362,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
             )}
           </div>
         </div>
-        <div aria-hidden className={cn("hidden md:block shrink-0", HISTORY_PANEL_WIDTH, isCreating && "md:hidden")} />
+        <div aria-hidden className={cn("hidden md:block shrink-0", historyWidth != null ? HISTORY_PANEL_CUSTOM_WIDTH : HISTORY_PANEL_WIDTH, isCreating && "md:hidden")} />
         </div>
       </div>
 
@@ -1629,6 +1741,18 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                 >
                   Descrição
                 </button>
+                {canSeeLinkedTickets && (
+                  <button
+                    hidden={isCreating}
+                    onClick={() => setActiveTab('linked')}
+                    className={cn(
+                      "px-4 py-2 text-[11px] font-semibold uppercase tracking-widest border-b-2 transition-all flex items-center gap-2",
+                      activeTab === 'linked' ? "border-[var(--text-warning-strong)] text-[var(--text-warning)]" : "border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+                    )}
+                  >
+                    <Link2 size={12} /> Chamados Vinculados {linkedTickets.length > 0 && `(${linkedTickets.length})`}
+                  </button>
+                )}
                 <button
                   hidden={isCreating}
                   onClick={() => setActiveTab('attachments')}
@@ -1669,9 +1793,47 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                 <RichEditor fill toolbar="basic" content={formDescription} onChange={onDescriptionDraft} minHeight="200px" placeholder="Detalhes técnicos, passos pra reproduzir, notas do desenvolvedor..." />
               </div>
             )}
-            {/* Aba "Chamados Vinculados" removida (2026-11-24, pedido do usuário).
-                O vínculo é visto/feito pelo lado do chamado (aba Tickets Internos);
-                a janela de vincular continua aqui só para o "Copiar para Chamado". */}
+            {/* Aba "Chamados Vinculados": removida em 2026-11-24 e de volta em
+                2026-11-30 só para quem tem a permissão internal:linked_tickets
+                (nasce desmarcada). Sem ela, o vínculo continua sendo visto e
+                feito pelo lado do chamado (aba Tickets Internos). */}
+            {activeTab === 'linked' && canSeeLinkedTickets && (
+              <div className="min-h-48">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xs font-semibold text-[var(--text-tertiary)] uppercase">Chamados que este ticket interno atende</h2>
+                  {canManageMessages && (
+                    <button
+                      onClick={() => setShowLinkTicketModal(true)}
+                      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-[var(--text-warning-strong)] text-white hover:bg-[var(--accent-warning-hover)] transition-all"
+                    >
+                      + Vincular Chamado
+                    </button>
+                  )}
+                </div>
+                {linkedTickets.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Link2 size={32} className="mx-auto text-slate-300 mb-2" />
+                    <p className="text-xs text-[var(--text-tertiary)]">Nenhum chamado vinculado — este ticket interno é independente.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {linkedTickets.map((t) => (
+                      <div key={t.id} className="flex items-center justify-between bg-[var(--surface-card)] rounded-lg p-3 border border-[var(--border-default)]">
+                        <a href={`/tickets?open=${t.id}`} className="flex items-center gap-3 min-w-0 hover:underline">
+                          <span className="text-[10px] font-black text-[var(--accent-text)] bg-[var(--accent)]/10 px-2 py-0.5 rounded shrink-0">#{t.ticketNumber ? String(t.ticketNumber).padStart(4, '0') : t.id.slice(0, 8)}</span>
+                          <span className="text-sm font-bold text-[var(--text-primary)] truncate">{t.title}</span>
+                        </a>
+                        {canManageMessages && (
+                          <button onClick={() => handleUnlinkTicket(t.id)} title="Desvincular" aria-label={`Desvincular chamado ${t.title}`} className="text-[var(--text-tertiary)] hover:text-[var(--text-danger)] shrink-0 ml-2">
+                            <X size={16} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {activeTab === 'attachments' && (
               <div className="min-h-48">
                 {(() => {
@@ -1759,7 +1921,29 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
             largura 450px/padding p-6 só em tela grande (2026-11-12: em resolução menor encolhe pra 320-380px e p-3 — pedido do usuário, "tudo muito grande"). Antes era igual ao painel direito do chamado do
             cliente (ticket-detail-modal.tsx), que antes disputava espaço via flex-[1]
             contra o flex-[0.73] do conteúdo principal e acabava bem mais largo. */}
-        <div hidden={isCreating} className={cn("w-full border-l border-[var(--border-default)] flex flex-col h-full shrink-0", HISTORY_PANEL_WIDTH)}>
+        <div
+          ref={historyPanelRef}
+          hidden={isCreating}
+          className={cn("relative w-full border-l border-[var(--border-default)] flex flex-col h-full shrink-0", historyWidth != null ? HISTORY_PANEL_CUSTOM_WIDTH : HISTORY_PANEL_WIDTH)}
+        >
+          {/* Alça de redimensionar na borda esquerda (só md+). Duplo clique volta ao padrão. */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Redimensionar o histórico (setas ajustam, Home volta ao padrão)"
+            aria-valuenow={historyWidth != null ? Math.round(historyWidth) : undefined}
+            tabIndex={0}
+            onPointerDown={onHistoryResizeStart}
+            onDoubleClick={() => persistHistoryWidth(null)}
+            onKeyDown={onHistoryResizeKey}
+            title="Arraste para ajustar a largura (duplo clique volta ao padrão)"
+            className="group hidden md:block absolute inset-y-0 -left-1.5 w-3 z-20 cursor-col-resize touch-none outline-none"
+          >
+            <span className={cn(
+              "absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 rounded-full transition-colors",
+              resizingHistory ? "bg-[var(--text-warning-strong)]" : "bg-transparent group-hover:bg-[var(--text-warning-strong)]/60 group-focus-visible:bg-[var(--text-warning-strong)]"
+            )} />
+          </div>
           <div className="px-4 py-3 border-b border-[var(--border-default)] flex items-center">
             <span className="text-xs font-bold uppercase text-[var(--text-warning)] flex items-center gap-1">
               <Clock size={14} /> HISTÓRICO

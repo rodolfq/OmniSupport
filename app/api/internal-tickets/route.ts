@@ -155,8 +155,11 @@ export async function GET(request: NextRequest) {
         if (!user) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
 
         if (scope === 'mine') {
+          // Só os tickets em que a pessoa é a RESPONSÁVEL (2026-11-30, pedido
+          // do usuário). Antes entravam também os que ela abriu para outra
+          // pessoa atender, e a lista de "Meus Chamados" misturava os dois.
           params.push(user.id);
-          conditions.push(`(assignee_id = $${params.length} OR creator_id = $${params.length})`);
+          conditions.push(`assignee_id = $${params.length}`);
         } else {
           const teams: string[] = user.internal_team_ids || [];
           // Sem equipe nenhuma, não há o que listar — devolver tudo aqui seria
@@ -323,6 +326,11 @@ export async function GET(request: NextRequest) {
       }
       const assigneeId = searchParams.get('assigneeId');
       if (assigneeId) addCondition('assignee_id = $?', assigneeId);
+      // Filtro por quem abriu o ticket (2026-11-30). A tela só oferece pessoas
+      // da equipe, mas aqui não precisa restringir: o ticket interno só é
+      // criado por papel de equipe, e filtrar por um id qualquer só esvazia a lista.
+      const creatorId = searchParams.get('creatorId');
+      if (creatorId) addCondition('creator_id = $?', creatorId);
 
       // Recorte de visão da tela (2026-11-11, pedido do usuário): "Minha
       // equipe" é a visão PADRÃO, "Atribuído a mim" é a outra opção, e sem

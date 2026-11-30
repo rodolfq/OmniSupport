@@ -176,6 +176,7 @@ interface FiltrosSalvos {
   searchTerm: string;
   filterTeams: string[];
   filterAssignee: string;
+  filterCreator: string;
   filterStatus: string;
   filterPriority: string;
   dateFrom: string;
@@ -199,6 +200,7 @@ const FILTROS_PADRAO: FiltrosSalvos = {
   searchTerm: "",
   filterTeams: [],
   filterAssignee: "",
+  filterCreator: "",
   filterStatus: "",
   filterPriority: "",
   dateFrom: "",
@@ -226,6 +228,7 @@ function carregarFiltros(): FiltrosSalvos {
       // equipe salvos antes são descartados — mandá-los como fila quebraria a busca.
       filterTeams: Array.isArray(p.filterTeams) ? p.filterTeams.filter((t: any) => typeof t === 'string' && (t === 'none' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t))) : [],
       filterAssignee: typeof p.filterAssignee === 'string' ? p.filterAssignee : "",
+      filterCreator: typeof p.filterCreator === 'string' ? p.filterCreator : "",
       filterStatus: typeof p.filterStatus === 'string' ? p.filterStatus : "",
       filterPriority: typeof p.filterPriority === 'string' ? p.filterPriority : "",
       dateFrom: typeof p.dateFrom === 'string' ? p.dateFrom : "",
@@ -327,6 +330,7 @@ export function InternalTicketsView({
   // com quem o trabalho cruza, não uma só.
   const [filterTeams, setFilterTeams] = useState<string[]>(FILTROS_PADRAO.filterTeams);
   const [filterAssignee, setFilterAssignee] = useState(FILTROS_PADRAO.filterAssignee);
+  const [filterCreator, setFilterCreator] = useState(FILTROS_PADRAO.filterCreator);
   const [filterStatus, setFilterStatus] = useState(FILTROS_PADRAO.filterStatus);
   const [filterPriority, setFilterPriority] = useState(FILTROS_PADRAO.filterPriority);
   const [dateFrom, setDateFrom] = useState(FILTROS_PADRAO.dateFrom);
@@ -379,6 +383,7 @@ export function InternalTicketsView({
     // Fila vem da seleção de filas (?fila=), não mais do filtro salvo.
     setFilterTeams([]);
     setFilterAssignee(salvos.filterAssignee);
+    setFilterCreator(salvos.filterCreator);
     setFilterStatus(salvos.filterStatus);
     setFilterPriority(salvos.filterPriority);
     setDateFrom(salvos.dateFrom);
@@ -388,7 +393,7 @@ export function InternalTicketsView({
     // Filtro avançado já aberto quando algum deles está valendo — senão a
     // lista volta recortada por um filtro invisível, que é o jeito mais rápido
     // de alguém achar que "sumiram tickets".
-    const temFiltroAvancado = !!salvos.filterAssignee
+    const temFiltroAvancado = !!salvos.filterAssignee || !!salvos.filterCreator
       || !!salvos.filterStatus || !!salvos.filterPriority || !!salvos.dateFrom || !!salvos.dateTo
       || salvos.showClosed;
     if (temFiltroAvancado) setShowFilters(true);
@@ -399,7 +404,7 @@ export function InternalTicketsView({
     if (!hidratado) return; // não sobrescrever o salvo com os padrões antes de ler
     const atual: FiltrosSalvos = {
       // Busca digitada não é guardada (reseta ao sair da tela, 2026-11-24).
-      searchTerm: "", filterTeams, filterAssignee, filterStatus,
+      searchTerm: "", filterTeams, filterAssignee, filterCreator, filterStatus,
       filterPriority, dateFrom, dateTo, showClosed, showClosedKanban: false, quickFilter, viewScope: "team"
     };
     try {
@@ -408,7 +413,7 @@ export function InternalTicketsView({
       // Sem espaço ou storage bloqueado: preferência de filtro não vale
       // interromper a tela.
     }
-  }, [hidratado, filterTeams, filterAssignee, filterStatus, filterPriority, dateFrom, dateTo, showClosed, quickFilter]);
+  }, [hidratado, filterTeams, filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, showClosed, quickFilter]);
 
   // Trocar de fila (ou voltar à seleção de filas) também limpa a busca digitada.
   useEffect(() => {
@@ -537,6 +542,7 @@ export function InternalTicketsView({
       if (selectedQueue && selectedQueue !== 'all') qs.set('queueIds', selectedQueue);
       if (selectedQueue === 'none' && !canSeeAllQueues) qs.set('scope', 'team');
       if (filterAssignee) qs.set('assigneeId', filterAssignee);
+      if (filterCreator) qs.set('creatorId', filterCreator);
       if (filterStatus) qs.set('status', filterStatus);
       if (filterPriority) qs.set('priority', filterPriority);
       if (dateFrom) qs.set('dateFrom', dateFrom);
@@ -634,7 +640,7 @@ export function InternalTicketsView({
     // controle muda de estado mas a lista não recarrega, e o filtro parece
     // simplesmente não funcionar. filterStatus já estava faltando antes —
     // trocar o status no filtro avançado também não surtia efeito.
-  }, [currentUser, debouncedSearch, selectedQueue, canSeeAllQueues, filterAssignee, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed]);
+  }, [currentUser, debouncedSearch, selectedQueue, canSeeAllQueues, filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed]);
 
   useEffect(() => {
     if (!hidratado) return; // espera a restauração dos filtros salvos
@@ -779,6 +785,7 @@ export function InternalTicketsView({
     setSearchTerm("");
     setFilterTeams([]);
     setFilterAssignee("");
+    setFilterCreator("");
     setFilterStatus("");
     setFilterPriority("");
     setDateFrom("");
@@ -792,12 +799,12 @@ export function InternalTicketsView({
   // "Filtros". Filtro salvo que não se anuncia é filtro que some da vista:
   // com a barra fechada, a lista volta recortada sem nada explicando por quê.
   const filtrosAtivos = useMemo(() => (
-    (filterAssignee ? 1 : 0) + (filterStatus ? 1 : 0)
+    (filterAssignee ? 1 : 0) + (filterCreator ? 1 : 0) + (filterStatus ? 1 : 0)
     + (filterPriority ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0)
     // Conta só quando difere do padrão da visão — senão o Kanban, que nasce
     // com encerrados ligados, abriria sempre anunciando um filtro "ativo".
     + (effectiveShowClosed !== (isKanban ? FILTROS_PADRAO.showClosedKanban : FILTROS_PADRAO.showClosed) ? 1 : 0)
-  ), [filterAssignee, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed, isKanban]);
+  ), [filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed, isKanban]);
 
   // Aplicado sobre o que já veio do servidor — os filtros avançados (equipe,
   // responsável, status, prioridade, data) já filtraram lá; os chips rápidos
@@ -860,6 +867,7 @@ export function InternalTicketsView({
     if (filterStatus) parts.push(`Status: ${filterStatus}`);
     if (filterPriority) parts.push(`Prioridade: ${priorityConfig[Number(filterPriority) as keyof typeof priorityConfig]?.label || filterPriority}`);
     if (filterAssignee) parts.push(`Responsável: ${analysts.find(a => a.id === filterAssignee)?.name || filterAssignee}`);
+    if (filterCreator) parts.push(`Criado por: ${analysts.find(a => a.id === filterCreator)?.name || filterCreator}`);
     if (dateFrom || dateTo) parts.push(`Período: ${dateFrom || '…'} a ${dateTo || '…'}`);
     if (effectiveShowClosed) parts.push('Incluindo concluídos');
     if (quickFilter !== 'all') parts.push(`Atalho: ${quickFilter === 'mine' ? 'Meus' : quickFilter === 'unassigned' ? 'Sem responsável' : quickFilter === 'overdue' ? 'Atrasados' : 'Alta prioridade'}`);
@@ -1036,6 +1044,20 @@ const openEditModal = (ticket: InternalTicketItem) => {
                   className="px-3 py-2 rounded-lg border border-[var(--border-default)] text-sm font-medium bg-[var(--surface-card)]"
                 >
                   <option value="">Todos Responsáveis</option>
+                  {analysts.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </StyledSelect>
+
+                {/* Criador (2026-11-30): mesma lista do Responsável — só papéis
+                    de equipe, nunca cliente. */}
+                <StyledSelect
+                  value={filterCreator}
+                  onChange={(e) => setFilterCreator(e.target.value)}
+                  aria-label="Filtrar por criador"
+                  className="px-3 py-2 rounded-lg border border-[var(--border-default)] text-sm font-medium bg-[var(--surface-card)]"
+                >
+                  <option value="">Todos Criadores</option>
                   {analysts.map((a) => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}

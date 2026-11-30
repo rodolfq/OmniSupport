@@ -166,6 +166,12 @@ export enum Permission {
   // Marcar/desmarcar "Prioridade máxima na fila" no ticket interno
   // (2026-11-23). Backfill: quem tinha internal:queues_manage.
   INTERNAL_QUEUE_PRIORITY = 'internal:queue_priority',
+  // Aba "Chamados Vinculados" dentro do ticket interno: ver, vincular e
+  // desvincular chamados por ali (2026-11-30). A aba tinha sido removida em
+  // 2026-11-24 e voltou só para quem tiver esta permissão. SEM backfill de
+  // propósito (pedido do usuário): nasce desmarcada em todo perfil, e é
+  // concedida depois a quem precisar. Administrador recebe automaticamente.
+  INTERNAL_LINKED_TICKETS = 'internal:linked_tickets',
   // Widget flutuante do Agente de IA (busca em chat com cliente, chat de
   // grupo interno, chamados e tickets internos) — concedida por padrão aos
   // perfis de Equipe/Time Interno na migration que introduziu o agente (ver
