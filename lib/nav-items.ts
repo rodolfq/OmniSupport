@@ -9,7 +9,8 @@ import {
   UserCircle,
   MessageCircle,
   History,
-  BarChart3
+  BarChart3,
+  Sparkles
 } from 'lucide-react';
 import { Permission, UserRole, User } from './types';
 
@@ -94,6 +95,10 @@ export function getNavItems(currentUser: User | null): NavItem[] {
     // app/(portal)/settings/page.tsx) — o item do menu é um link direto, sem
     // submenu duplicando o que já está em /settings.
     { name: 'Configurações', icon: Settings, href: '/settings' },
+    // Novidades (2026-12-03): só a equipe — este ramo do menu já é só dela
+    // (Cliente/Funcionário caem no return de cima). Sem Permission própria
+    // de propósito: o público é estrutural, ver app/api/release-notes/route.ts.
+    { name: 'Novidades', icon: Sparkles, href: '/novidades' },
   ];
 }
 

@@ -41,7 +41,9 @@ import {
 } from 'lucide-react';
 import { cn, normalizeString } from '@/lib/utils';
 import { useApp } from '@/app/app-context';
+import { MessageReactions } from '@/components/message-reactions';
 import { UserAvatar } from '@/components/user-avatar';
+import { GroupSeenBy } from '@/components/group-seen-by';
 import { InternalGroup, ChatMessage, User, UserRole, Permission, AnalystStatus } from '@/lib/types';
 import { ClientTime } from '@/components/client-time';
 import { InternalChatService } from '@/lib/services/chat-service';
@@ -158,13 +160,11 @@ export default function ChatInternalPage() {
   const [message, setMessage] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
-  const [showGifSearch, setShowGifSearch] = useState(false);
   // Upload de anexo agora é de verdade (multipart, ver lib/attachment-upload.ts)
   // — trava o botão de anexar enquanto sobe, pra não disparar dois uploads
   // em cima do outro clicando rápido demais.
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [stickerContextMenu, setStickerContextMenu] = useState<{ x: number, y: number, index: number } | null>(null);
-  const [gifQuery, setGifQuery] = useState('');
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupImage, setNewGroupImage] = useState('');
@@ -416,6 +416,12 @@ export default function ChatInternalPage() {
     const existing = rooms.find(room => isDirectChatWith(room, user.id));
     if (existing) {
       setDraftRoom(null);
+      // Conversa que eu tinha fechado volta pra lista ao procurar a pessoa.
+      if (existing.hiddenBy?.includes(currentUser.id)) {
+        const reopened = { ...existing, hiddenBy: existing.hiddenBy.filter(id => id !== currentUser.id) };
+        setRooms(prev => prev.map(r => r.id === existing.id ? reopened : r));
+        InternalChatService.saveChat(reopened).catch(() => {});
+      }
       setSelectedRoomId(existing.id);
     } else {
       // Não persiste nada ainda — só abre a janela de conversa localmente.
@@ -621,7 +627,6 @@ export default function ChatInternalPage() {
     setReplyingToId(null);
     setShowEmojiPicker(false);
     setShowStickerPicker(false);
-    setShowGifSearch(false);
     setMentionQuery(null);
   };
 
@@ -700,6 +705,31 @@ export default function ChatInternalPage() {
     if (!selectedRoom) return;
     const files = Array.from(e.dataTransfer.files || []);
     await sendFilesAsAttachments(files);
+  };
+
+  // Colar imagem (Ctrl+V) no campo de mensagem (2026-12-03, pedido do
+  // usuário) — mesmo destino do arquivo escolhido/arrastado: cada imagem vira
+  // uma mensagem na hora. Só intercepta quando a área de transferência tem
+  // imagem e NENHUM texto: copiar de Excel/Word traz texto e uma imagem
+  // juntos, e aí o certo é colar o texto, como antes. Print copiado vem sem
+  // nome útil ('image.png'), então ganha um nome com data e hora.
+  const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const data = e.clipboardData;
+    if (!data || !selectedRoom || isUploadingFile) return;
+    if ((data.getData('text/plain') || '').trim()) return;
+    const images = Array.from(data.files || []).filter(f => f.type.startsWith('image/'));
+    if (images.length === 0) return;
+    e.preventDefault();
+    // Hora local de quem colou (toISOString daria UTC, 3h adiantado).
+    const d = new Date();
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    const named = images.map((f, i) => {
+      const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const generic = !f.name || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name);
+      return generic ? new File([f], `imagem-colada-${stamp}${images.length > 1 ? `-${i + 1}` : ''}.${ext}`, { type: f.type }) : f;
+    });
+    sendFilesAsAttachments(named);
   };
 
   const handleDeleteMessage = async (messageId: string) => {
@@ -1050,6 +1080,36 @@ export default function ChatInternalPage() {
     }
   };
 
+  // Fechar conversa (2026-12-03, pedido do usuário): tira da lista só de quem
+  // fechou. Conversa direta sem nenhuma mensagem é apagada no servidor; as
+  // demais voltam sozinhas quando chegar mensagem nova. Rascunho (contato
+  // clicado, ainda sem mensagem) nem existe no banco — só some da tela.
+  const closeRoom = async (roomId: string) => {
+    if (!currentUser) return;
+    if (roomId.startsWith('draft-')) {
+      setDraftRoom(null);
+      if (selectedRoomId === roomId) setSelectedRoomId(null);
+      return;
+    }
+    const room = rooms.find(r => r.id === roomId);
+    if (!room) return;
+    const wasSelected = selectedRoomId === roomId;
+    const hiddenBy = room.hiddenBy || [];
+    setRooms(prev => prev.map(r => r.id === roomId
+      ? { ...r, hiddenBy: hiddenBy.includes(currentUser.id) ? hiddenBy : [...hiddenBy, currentUser.id] }
+      : r));
+    if (wasSelected) setSelectedRoomId(null);
+    try {
+      const { deleted } = await InternalChatService.closeChat(roomId);
+      if (deleted) setRooms(prev => prev.filter(r => r.id !== roomId));
+      toast.success('Conversa fechada');
+    } catch (error: any) {
+      setRooms(prev => prev.map(r => r.id === roomId ? room : r));
+      if (wasSelected) setSelectedRoomId(roomId);
+      toast.error(error.message || 'Erro ao fechar a conversa');
+    }
+  };
+
   const handleContextMenu = (e: React.MouseEvent, roomId: string) => {
     e.preventDefault();
     setStickerContextMenu(null);
@@ -1237,11 +1297,15 @@ export default function ChatInternalPage() {
     return formatLastActive(presence.lastActive).replace(/^v/, 'V');
   };
 
-  const filteredUsers = allUsers.filter(u =>
+  // Contatos só aparecem ao buscar um nome (2026-12-03, pedido do usuário) —
+  // a lista inteira da equipe embaixo das conversas poluía a tela. Quem tem
+  // conversa FECHADA comigo volta a aparecer como contato (clicar reabre).
+  const contactSearch = searchTerm.trim();
+  const filteredUsers = contactSearch ? allUsers.filter(u =>
     u.id !== currentUser?.id &&
-    normalizeString(u.name).includes(normalizeString(searchTerm)) &&
-    !rooms.some(room => isDirectChatWith(room, u.id))
-  );
+    normalizeString(u.name).includes(normalizeString(contactSearch)) &&
+    !rooms.some(room => isDirectChatWith(room, u.id) && !room.hiddenBy?.includes(currentUser?.id || ''))
+  ) : [];
 
   if (!isChatReady) {
     return (
@@ -1280,7 +1344,7 @@ export default function ChatInternalPage() {
                     ? "bg-slate-900 border-slate-900 text-white shadow-lg shadow-slate-200" 
                     : "bg-[var(--surface-card)] border-[var(--border-default)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:border-[var(--border-default)]"
                 )}
-                title={showHidden ? "Ocultar chats arquivados" : "Mostrar chats arquivados"}
+                title={showHidden ? "Esconder conversas fechadas" : "Mostrar conversas fechadas"}
               >
                 {showHidden ? <Eye size={20} /> : <EyeOff size={20} />}
               </button>
@@ -1348,12 +1412,23 @@ export default function ChatInternalPage() {
                     key={`room-${room.id}-${roomIdx}`}
                     onClick={() => setSelectedRoomId(room.id)}
                     onContextMenu={(e) => handleContextMenu(e, room.id)}
+                    aria-current={isActive ? 'true' : undefined}
                     className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-3xl transition-all text-left group relative cursor-pointer",
-                      isActive ? "bg-[var(--surface-card)] shadow-xl shadow-slate-100/50 border border-[var(--border-default)]" : "hover:bg-[var(--surface-card)]/50",
-                      room.readLaterBy?.includes(currentUser?.id || '') && "border-2 border-[var(--accent)]/30"
+                      "w-full flex items-center gap-4 p-4 rounded-3xl transition-all text-left group relative cursor-pointer border",
+                      // Conversa aberta (2026-12-03, pedido do usuário: era
+                      // quase igual às outras — só fundo branco e sombra, e a
+                      // sombra some no modo escuro). Agora: fundo verde-água,
+                      // borda e faixa à esquerda na cor de destaque, nome na
+                      // mesma cor. Funciona nos dois temas.
+                      isActive
+                        ? "bg-[var(--tint-accent-strong)] border-[var(--border-accent-soft)]"
+                        : "border-transparent hover:bg-[var(--surface-card)]/50",
+                      !isActive && room.readLaterBy?.includes(currentUser?.id || '') && "border-2 border-[var(--accent)]/30"
                     )}
                   >
+                    {isActive && (
+                      <span aria-hidden className="absolute left-0 top-3 bottom-3 w-1 rounded-r-full bg-[var(--accent)]" />
+                    )}
                     <div className="relative shrink-0">
                       <div className={cn(
                         "w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black overflow-hidden bg-[var(--border-default)]",
@@ -1375,10 +1450,21 @@ export default function ChatInternalPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-start mb-0.5 gap-2">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                           <span className="text-sm font-black text-[var(--text-primary)] truncate">{displayName}</span>
+                           <span className={cn("text-sm font-black truncate", isActive ? "text-[var(--accent-text)]" : "text-[var(--text-primary)]")}>{displayName}</span>
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <div className="flex items-center gap-1.5">
+                            {!room.hiddenBy?.includes(currentUser?.id || '') && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); closeRoom(room.id); }}
+                                title="Fechar conversa"
+                                aria-label={`Fechar conversa com ${displayName}`}
+                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-danger)] hover:bg-[var(--surface-danger)] transition-opacity"
+                              >
+                                <X size={12} />
+                              </button>
+                            )}
                             {isMuted && <BellOff size={10} className="text-slate-300" />}
                             {isPinned && <Pin size={12} className="text-[var(--accent-text)] fill-indigo-500 rotate-45 shrink-0" />}
                             <span className={cn(
@@ -1416,6 +1502,12 @@ export default function ChatInternalPage() {
                 );
               })}
             </div>
+          )}
+
+          {!contactSearch && (
+            <p className="px-4 text-xs text-[var(--text-tertiary)]">
+              Para conversar com alguém, busque o nome no campo acima.
+            </p>
           )}
 
           {/* All Users / Contacts */}
@@ -1724,6 +1816,14 @@ export default function ChatInternalPage() {
                     )}
                   </AnimatePresence>
                 </div>
+                <button
+                  onClick={() => closeRoom(selectedRoom.id)}
+                  className="p-3 text-[var(--text-tertiary)] hover:text-[var(--text-danger)] hover:bg-[var(--surface-danger)] rounded-2xl transition-all"
+                  title="Fechar conversa (sai da sua lista; volta se chegar mensagem nova)"
+                  aria-label="Fechar conversa"
+                >
+                  <X size={20} />
+                </button>
               </div>
             </div>
 
@@ -1995,33 +2095,27 @@ export default function ChatInternalPage() {
                         })()}
                       </span>
 
-                      {!!msg.reactions?.length && (
-                        <div className={cn("flex flex-wrap gap-1 mt-1.5", isMine ? "justify-end" : "justify-start")}>
-                          {Object.entries(
-                            msg.reactions.reduce<Record<string, number>>((acc, r) => {
-                              acc[r.emoji] = (acc[r.emoji] || 0) + 1;
-                              return acc;
-                            }, {})
-                          ).map(([emoji, count]) => {
-                            const reactedByMe = msg.reactions!.some(r => r.emoji === emoji && r.userId === currentUser?.id);
-                            return (
-                              <button
-                                key={emoji}
-                                onClick={() => toggleReaction(msg.id, emoji)}
-                                className={cn(
-                                  "flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors",
-                                  reactedByMe
-                                    ? "bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent-text)]"
-                                    : "bg-[var(--surface-card)] border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--accent)]/30"
-                                )}
-                              >
-                                <span>{emoji}</span>
-                                {count > 1 && <span>{count}</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
+                      {isMine && selectedRoom.type === 'group' && !msg.isDeleted && idx === selectedRoom.messages.length - 1 && (
+                        <GroupSeenBy
+                          members={Array.from(new Set(selectedRoom.memberIds || []))
+                            .filter(id => id !== msg.senderId)
+                            .map(id => {
+                              const u = allUsers.find(x => x.id === id);
+                              return { id, name: u?.name || 'Alguém', avatarThumbUrl: u?.avatarThumbUrl, avatarUrl: u?.avatarUrl };
+                            })}
+                          readBy={msg.readBy || []}
+                          className="mt-1"
+                        />
                       )}
+
+                      <MessageReactions
+                        reactions={msg.reactions || []}
+                        currentUserId={currentUser?.id}
+                        resolveName={(id) => (id === currentUser?.id ? currentUser?.name : allUsers.find(u => u.id === id)?.name)}
+                        onToggle={(emoji) => toggleReaction(msg.id, emoji)}
+                        align={isMine ? 'end' : 'start'}
+                        className="mt-1.5"
+                      />
                     </div>
                   </div>
                 );
@@ -2140,43 +2234,6 @@ export default function ChatInternalPage() {
                         </div>
                     </motion.div>
                   )}
-
-                  {showGifSearch && (
-                    <motion.div 
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute bottom-full mb-4 left-0 bg-[var(--surface-card)] border border-[var(--border-default)] rounded-3xl p-6 shadow-2xl z-20 min-w-[320px]"
-                    >
-                       <div className="flex items-center gap-2 mb-4 bg-[var(--surface-pill)] rounded-xl p-2 pr-4">
-                          <SearchIcon size={16} className="text-[var(--text-tertiary)] ml-2" />
-                          <input 
-                            type="text"
-                            placeholder="Buscar GIFs..."
-                            value={gifQuery}
-                            onChange={(e) => setGifQuery(e.target.value)}
-                            className="bg-transparent border-none outline-none text-xs font-bold flex-1"
-                          />
-                       </div>
-                       <div className="grid grid-cols-2 gap-3 max-h-[300px] overflow-y-auto pr-2">
-                          {[
-                            '3o7TKSjPChZSMz_rTG',
-                            'l0Exk8EUzMbh6K0xc',
-                            '26u49S62S2CQUX2N2',
-                            'l41lI4BdzkXQ2wN5S',
-                            '3o7TKMGpxU88hK17q0',
-                          ].map((id, idx) => (
-                            <button 
-                              key={`${id}-${idx}`}
-                              onClick={() => handleSendMessage('gif', `https://i.giphy.com/media/${id}/giphy.gif`)}
-                              className="rounded-lg overflow-hidden h-24 hover:opacity-80 transition-all bg-[var(--surface-pill)]"
-                            >
-                              <img src={`https://i.giphy.com/media/${id}/giphy.gif`} alt="GIF" className="w-full h-full object-cover" />
-                            </button>
-                          ))}
-                       </div>
-                    </motion.div>
-                  )}
                 </AnimatePresence>
 
                 <div className="flex items-center gap-1 sm:gap-4 bg-[var(--surface-card)] border border-[var(--border-default)] rounded-[2rem] p-2 sm:p-3 pl-3 sm:pl-6 pr-2 sm:pr-3 shadow-inner">
@@ -2185,7 +2242,6 @@ export default function ChatInternalPage() {
                       onClick={() => {
                         setShowEmojiPicker(!showEmojiPicker);
                         setShowStickerPicker(false);
-                        setShowGifSearch(false);
                       }}
                       className={cn("p-1.5 sm:p-2 rounded-full transition-all", showEmojiPicker ? "bg-[var(--accent)]/20 text-[var(--accent-text)]" : "text-[var(--text-tertiary)] hover:text-[var(--accent-text)]")}
                     >
@@ -2196,22 +2252,11 @@ export default function ChatInternalPage() {
                       onClick={() => {
                         setShowStickerPicker(!showStickerPicker);
                         setShowEmojiPicker(false);
-                        setShowGifSearch(false);
                       }}
                       className={cn("hidden sm:flex p-1.5 sm:p-2 rounded-full transition-all", showStickerPicker ? "bg-[var(--accent)]/20 text-[var(--accent-text)]" : "text-[var(--text-tertiary)] hover:text-[var(--accent-text)]")}
                     >
                       <ImageIcon size={20} className="sm:hidden" />
                       <ImageIcon size={24} className="hidden sm:block" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowGifSearch(!showGifSearch);
-                        setShowEmojiPicker(false);
-                        setShowStickerPicker(false);
-                      }}
-                      className={cn("px-1.5 sm:px-2 py-1 rounded-lg transition-all font-black text-[10px] sm:text-xs", showGifSearch ? "bg-[var(--accent)]/20 text-[var(--accent-text)]" : "text-[var(--text-tertiary)] hover:text-[var(--accent-text)]")}
-                    >
-                      GIF
                     </button>
                     <button
                       onClick={() => fileInputRef.current?.click()}
@@ -2278,6 +2323,7 @@ export default function ChatInternalPage() {
                        rows={1}
                        value={message}
                        onChange={handleMessageInputChange}
+                       onPaste={handleComposerPaste}
                        onKeyDown={(e) => {
                          if (mentionQuery !== null && mentionCandidates.length > 0) {
                            if (e.key === 'ArrowDown') {
@@ -3064,7 +3110,8 @@ export default function ChatInternalPage() {
 
                    <button 
                      onClick={() => {
-                        toggleHideRoom(room.id);
+                        if (room.hiddenBy?.includes(currentUser?.id || '')) toggleHideRoom(room.id);
+                        else closeRoom(room.id);
                         closeContextMenu();
                      }}
                      className={cn(
@@ -3079,8 +3126,8 @@ export default function ChatInternalPage() {
                         </>
                       ) : (
                         <>
-                          <EyeOff size={16} className="text-[var(--text-danger)]" />
-                          Ocultar
+                          <X size={16} className="text-[var(--text-danger)]" />
+                          Fechar conversa
                         </>
                       )}
                    </button>

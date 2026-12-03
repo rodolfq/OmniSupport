@@ -80,6 +80,7 @@ import { PyvonChannelChoice, PortalEligibility } from '@/components/pyvon-channe
 import { ChatTagPicker, tagAccentBgClass } from '@/components/chat-tag-picker';
 import { cn, maskPhone, matchPhones, safeJsonStringify, normalizeString, normalizePhone, companyDetailHref } from '@/lib/utils';
 import { useApp } from '@/app/app-context';
+import { MessageReactions } from '@/components/message-reactions';
 import { deriveLiveStatus } from '@/lib/presence';
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { LinkContactModal } from '@/components/link-contact-modal';
@@ -4201,33 +4202,14 @@ useEffect(() => {
                             })()}
                           </span>
 
-                          {!!m.reactions?.length && (
-                            <div className={cn("flex flex-wrap gap-1 mt-1", isOwnMessage ? "justify-end" : "justify-start")}>
-                              {Object.entries(
-                                m.reactions.reduce<Record<string, number>>((acc, r) => {
-                                  acc[r.emoji] = (acc[r.emoji] || 0) + 1;
-                                  return acc;
-                                }, {})
-                              ).map(([emoji, count]) => {
-                                const reactedByMe = m.reactions!.some(r => r.emoji === emoji && r.userId === currentUser?.id);
-                                return (
-                                  <button
-                                    key={emoji}
-                                    onClick={() => toggleMessageReaction(m.id, emoji)}
-                                    className={cn(
-                                      "flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors",
-                                      reactedByMe
-                                        ? "bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent-text)]"
-                                        : "bg-[var(--surface-card)] border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--accent)]/30"
-                                    )}
-                                  >
-                                    <span>{emoji}</span>
-                                    {count > 1 && <span>{count}</span>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
+                          <MessageReactions
+                            reactions={m.reactions || []}
+                            currentUserId={currentUser?.id}
+                            resolveName={(id) => (id === currentUser?.id ? currentUser?.name : allUsers.find(u => u.id === id)?.name)}
+                            onToggle={(emoji) => toggleMessageReaction(m.id, emoji)}
+                            align={isOwnMessage ? 'end' : 'start'}
+                            className="mt-1"
+                          />
                         </div>
                       );
                     })}

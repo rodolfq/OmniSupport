@@ -2255,6 +2255,45 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, chatId: chat.id });
     }
 
+    if (action === 'close-internal-chat') {
+      // Fechar conversa do chat interno (2026-12-03, pedido do usuário). Só
+      // quem participa fecha, e só pra si. Conversa direta SEM nenhuma
+      // mensagem é apagada de vez (não há nada a perder — eram as salas
+      // criadas só por clicar num contato, antes de a conversa nascer só na
+      // 1ª mensagem); o resto é tirado da lista de quem fechou (hidden_by) e
+      // volta sozinho quando chegar mensagem nova (save-internal-message).
+      const actor = await getCurrentActionUser();
+      if (!(await temPermissaoChatInterno(actor))) {
+        return NextResponse.json({ error: 'Você não tem permissão para acessar o chat interno.' }, { status: 403 });
+      }
+      const { chatId } = body;
+      if (!chatId) return NextResponse.json({ error: 'chatId é obrigatório.' }, { status: 400 });
+      const chatRes = await query(
+        `SELECT c.id, c.type, ($2::uuid = ANY(c.member_ids)) AS is_member,
+                EXISTS (SELECT 1 FROM public.internal_chat_messages m WHERE m.chat_id = c.id) AS has_messages
+           FROM public.internal_chats c WHERE c.id = $1`,
+        [String(chatId), actor!.id]
+      );
+      const chat = chatRes.rows[0];
+      if (!chat) return NextResponse.json({ success: true, deleted: true });
+      if (!chat.is_member) return NextResponse.json({ error: 'Você não participa desta conversa.' }, { status: 403 });
+      if (chat.type === 'direct' && !chat.has_messages) {
+        await query(
+          `DELETE FROM public.internal_chats c WHERE c.id = $1
+              AND NOT EXISTS (SELECT 1 FROM public.internal_chat_messages m WHERE m.chat_id = c.id)`,
+          [chat.id]
+        );
+        return NextResponse.json({ success: true, deleted: true });
+      }
+      await query(
+        `UPDATE public.internal_chats
+            SET hidden_by = CASE WHEN $2::uuid = ANY(hidden_by) THEN hidden_by ELSE array_append(COALESCE(hidden_by, '{}'), $2::uuid) END
+          WHERE id = $1`,
+        [chat.id, actor!.id]
+      );
+      return NextResponse.json({ success: true, deleted: false });
+    }
+
     if (action === 'delete-internal-message') {
       // Mesmo achado de edit/delete-chat-message: identidade vinha do corpo
       // (`userId`) — qualquer um apagava mensagem de qualquer outro só
@@ -2313,8 +2352,12 @@ export async function POST(request: Request) {
           message.timestamp || new Date().toISOString()
         ]
       );
+      // Mensagem nova reabre a conversa pra quem a tinha fechado (2026-12-03):
+      // fechar é tirar da lista até alguém escrever de novo, não arquivar pra
+      // sempre — antes a conversa oculta não voltava e a mensagem passava
+      // despercebida.
       await query(
-        'UPDATE public.internal_chats SET last_message_at = $1 WHERE id = $2',
+        "UPDATE public.internal_chats SET last_message_at = $1, hidden_by = '{}' WHERE id = $2",
         [message.timestamp || new Date().toISOString(), chatId]
       );
       emitInternalChatEvent(chatId, { type: 'message', chatId });

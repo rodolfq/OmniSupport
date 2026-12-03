@@ -16,11 +16,13 @@ interface HistoryEntry {
   alteracoes: { campo: string; rotulo: string; de: number | null; para: number | null }[];
 }
 
+// O valor gravado é o NÍVEL (1 Baixa ... 4 Urgente); desde 2026-12-03 a tela
+// mostra 3 estrelas (Baixa = 0), ver lib/priority-stars.ts.
 const OPCOES_ESTRELAS = [
-  { value: 1, label: '1 estrela ou mais' },
-  { value: 2, label: '2 estrelas ou mais (padrão)' },
-  { value: 3, label: '3 estrelas ou mais' },
-  { value: 4, label: 'Somente 4 estrelas' },
+  { value: 1, label: 'Todas (Baixa ou mais)' },
+  { value: 2, label: 'Média ou mais — 1 estrela ou mais (padrão)' },
+  { value: 3, label: 'Alta ou mais — 2 estrelas ou mais' },
+  { value: 4, label: 'Somente Urgente — 3 estrelas' },
 ];
 
 const formatarQuando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -106,14 +108,14 @@ export function InternalRuleSettings({ podeEditar }: { podeEditar: boolean }) {
           <div className="min-w-0">
             <h2 id="internal-rule-title" className="text-base font-bold text-[var(--text-primary)]">Regra de 2 dias do ticket interno</h2>
             <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
-              Ticket com estrelas acima do mínimo que não vira <strong>Resolvido</strong> dentro do prazo entra na lista de atenção do relatório. Não gera pontos.
+              Ticket com prioridade a partir do mínimo que não vira <strong>Resolvido</strong> dentro do prazo entra na lista de atenção do relatório. Não gera pontos.
             </p>
           </div>
         </header>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-semibold text-[var(--text-secondary)]">Estrelas mínimas</span>
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">Prioridade mínima</span>
             <span className="text-[11px] text-[var(--text-tertiary)]">Tickets com prioridade a partir deste valor entram na regra.</span>
             <select
               value={estrelas}

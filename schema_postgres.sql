@@ -85,6 +85,9 @@ CREATE TABLE public.profiles (
   -- Preferências de notificação por e-mail { chave: boolean }; chave ausente = ligada
   -- (migrations/profile_email_notification_prefs.sql, lib/email-notification-prefs.ts).
   email_notification_prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
+  -- Maior "seq" de lib/release-notes.ts que a pessoa já viu (tela Novidades)
+  -- (migrations/profile_release_notes_seen.sql).
+  release_notes_seen_seq INTEGER NOT NULL DEFAULT 0,
   -- Preferência pessoal do board de chamados do Dashboard: ordem das
   -- colunas, quais ficam ocultas, e modo kanban/lista. Blob de UI só do
   -- dono, sem necessidade de consulta/índice.

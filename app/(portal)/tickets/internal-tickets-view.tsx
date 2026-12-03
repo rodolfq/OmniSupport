@@ -55,10 +55,14 @@ const MAX_ITEMS = 5000;
 
 // Prioridade como barras (Linear-style) em vez de bolinha repetida — lê mais
 // rápido num board cheio de cards e escala melhor visualmente.
+// Mesma regra das estrelas (2026-12-03, lib/priority-stars.ts): Baixa = 0
+// barras, Média = 1, Alta = 2, Urgente = 3. Antes o nível 4 (Urgente) não
+// estava aqui e caía no fallback — o ticket Urgente aparecia como Baixa.
 const priorityConfig = {
-  1: { label: "Baixa", dotColor: "bg-[var(--text-tertiary)]", textColor: "text-[var(--text-tertiary)]", bars: 1 },
-  2: { label: "Média", dotColor: "bg-[var(--text-warning-strong)]", textColor: "text-[var(--text-warning)]", bars: 2 },
-  3: { label: "Alta", dotColor: "bg-[var(--text-danger)]", textColor: "text-[var(--text-danger)]", bars: 3 },
+  1: { label: "Baixa", dotColor: "bg-[var(--text-tertiary)]", textColor: "text-[var(--text-tertiary)]", bars: 0 },
+  2: { label: "Média", dotColor: "bg-[var(--text-warning-strong)]", textColor: "text-[var(--text-warning)]", bars: 1 },
+  3: { label: "Alta", dotColor: "bg-[var(--text-warning-strong)]", textColor: "text-[var(--text-warning)]", bars: 2 },
+  4: { label: "Urgente", dotColor: "bg-[var(--text-danger)]", textColor: "text-[var(--text-danger)]", bars: 3 },
 };
 
 function PriorityBars({ priority, size = "sm" }: { priority: number; size?: "sm" | "md" }) {
@@ -1330,6 +1334,7 @@ const openEditModal = (ticket: InternalTicketItem) => {
                   className="py-3 rounded-xl text-xs font-bold border border-[var(--border-default)] hover:bg-[var(--surface-pill)] transition-all flex items-center justify-center gap-1 disabled:opacity-50"
                 >
                   <PriorityBars priority={p} />
+                  <span>{priorityConfig[p as keyof typeof priorityConfig].label}</span>
                 </button>
               ))}
             </div>

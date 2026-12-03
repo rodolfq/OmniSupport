@@ -249,6 +249,19 @@ export class InternalChatService {
     return data.chatId || chat.id;
   }
 
+  // Fecha a conversa só pra quem pediu. deleted = true quando era uma
+  // conversa direta sem nenhuma mensagem e foi apagada de vez.
+  static async closeChat(chatId: string): Promise<{ deleted: boolean }> {
+    const res = await fetch('/api/chats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'close-internal-chat', chatId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Erro ao fechar a conversa');
+    return { deleted: !!data.deleted };
+  }
+
   static async saveMessage(chatId: string, message: ChatMessage): Promise<void> {
     const res = await fetch('/api/chats', {
       method: 'POST',

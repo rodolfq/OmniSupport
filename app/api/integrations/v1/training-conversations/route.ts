@@ -32,8 +32,14 @@ import {
 //  - `company.isInTraining` vem da própria linha da empresa. Hoje é sempre true (a
 //    lista só tem empresa em treinamento), mas fica explícito para quem consome
 //    não ter que deduzir o status pelo fato de a conversa estar na lista.
-//  - Não devolve telefone, transcrição nem mensagens: o pedido é só quando e
-//    por quê. Tag apagada do cadastro depois deixa de aparecer na conversa.
+//  - Não devolve transcrição nem mensagens: o pedido é só quando e por quê.
+//    Tag apagada do cadastro depois deixa de aparecer na conversa.
+//  - `customerPhone` (2026-12-03, pedido do usuário — antes a API não expunha
+//    telefone de propósito): só dígitos. Vem do número usado NA conversa
+//    (chat_histories.customer_phone) quando parece número de verdade (10 a 13
+//    dígitos) — conversa antiga do WhatsApp não oficial guarda ali um
+//    identificador interno longo; senão, o telefone do cadastro do contato.
+//    Pode vir null.
 //  - `company.idCentral` (companies.id_central) — id do cliente no sistema
 //    "Central", vindo da Planilha de CS (ver seção 10 do CLAUDE.md). Pode vir
 //    `null`: nem toda empresa tem a célula preenchida na planilha (2026-09-29:
@@ -136,9 +142,9 @@ export async function GET(request: Request) {
 
     const listParams = [...params, limit, offset];
     const res = await query(
-      `SELECT h.id, h.session_id, h.customer_name, h.started_at, h.finished_at,
+      `SELECT h.id, h.session_id, h.customer_name, h.customer_phone, h.started_at, h.finished_at,
               (COALESCE(h.started_at, h.created_at) AT TIME ZONE 'America/Sao_Paulo')::date::text AS chat_date,
-              p.name AS customer_profile_name, co.id AS company_id, co.name AS company_name, (co.training_status = 'em_treinamento') AS company_is_in_training,
+              p.name AS customer_profile_name, p.phone AS customer_profile_phone, co.id AS company_id, co.name AS company_name, (co.training_status = 'em_treinamento') AS company_is_in_training,
               co.id_central, h.summary, h.summary_generated_at, s.tags AS session_tags
        ${baseFrom}
        ORDER BY COALESCE(h.started_at, h.created_at) DESC, h.id
@@ -154,6 +160,7 @@ export async function GET(request: Request) {
       finishedAt: row.finished_at,
       company: { id: row.company_id, name: row.company_name, isInTraining: row.company_is_in_training === true, idCentral: row.id_central },
       customerName: row.customer_profile_name || row.customer_name || null,
+      customerPhone: contactPhone(row.customer_phone, row.customer_profile_phone),
       summary: row.summary,
       summaryGeneratedAt: row.summary_generated_at,
       tags: ((row.session_tags || []) as string[])
@@ -170,4 +177,14 @@ export async function GET(request: Request) {
     console.error('[integrations/v1/training-conversations] Erro no GET:', error);
     return integrationError(auth, 'INTERNAL_ERROR', 'Erro ao listar as conversas de clientes em treinamento.', 500);
   }
+}
+
+// Número do contato, só dígitos: o da conversa se parece telefone de verdade,
+// senão o do cadastro. Ver o comentário do topo.
+function contactPhone(sessionPhone: string | null, profilePhone: string | null): string | null {
+  const looksLikePhone = (v: string | null) => {
+    const digits = (v || '').replace(/\D/g, '');
+    return digits.length >= 10 && digits.length <= 13 ? digits : null;
+  };
+  return looksLikePhone(sessionPhone) || looksLikePhone(profilePhone);
 }

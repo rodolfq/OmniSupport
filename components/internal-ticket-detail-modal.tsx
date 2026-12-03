@@ -9,8 +9,10 @@ import { statusesForQueue, isStatusAllowedInQueue, initialStatusForQueue } from 
 import { MessageService, InternalTicketService } from '@/lib/services/ticket-service';
 import { getHotfixes, saveHotfix } from '@/lib/services/queue-service';
 import { cn, selectableOptions, htmlHasContent } from '@/lib/utils';
+import { PRIORITY_STAR_SLOTS, starsForPriorityLevel, priorityLevelAfterStarClick, priorityStarsTitle } from '@/lib/priority-stars';
 import { ChatAttachmentList } from '@/components/chat-attachment-list';
 import { HtmlComImagensAmpliaveis } from '@/components/html-com-imagens-ampliaveis';
+import { UserAvatar } from '@/components/user-avatar';
 import {
   Paperclip,
   Star,
@@ -28,7 +30,8 @@ import {
   Layers,
   Trash2,
   Pencil,
-  Timer
+  Timer,
+  MessageSquare
 } from 'lucide-react';
 import { InternalTicketStatusTime } from '@/components/internal-ticket-status-time';
 import { QueueTopPriorityBadge } from '@/lib/internal-queue-priority';
@@ -213,7 +216,8 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // nasce desmarcada em todo perfil. Vincular/desvincular por ela exige também
   // poder editar o ticket interno.
   const canSeeLinkedTickets = hasPermission(Permission.INTERNAL_LINKED_TICKETS);
-  const canEditMessage = (m: Message) => canManageMessages && m.type !== 'system' && m.type !== 'system_log';
+  // Editar: só o autor da própria nota (2026-11-30). Apagar continua com canManageMessages.
+  const canEditMessage = (m: Message) => canManageMessages && m.type !== 'system' && m.type !== 'system_log' && !!currentUser?.id && m.senderId === currentUser.id;
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -1037,7 +1041,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       const { prioritySync } = await InternalTicketService.linkExisting(regularTicketId, ticket.uuid);
       if (prioritySync?.synced) {
         const quem = prioritySync.winner === 'ticket' ? 'do chamado (aberto primeiro)' : 'deste ticket interno (aberto primeiro)';
-        toast.warning(`Prioridades diferentes — sincronizado para ${prioritySync.starsAfter} estrela(s), ${quem}.`);
+        toast.warning(`Prioridades diferentes — sincronizado para ${priorityStarsTitle(prioritySync.starsAfter)}, ${quem}.`);
       }
       toast.success('Chamado vinculado');
       setShowLinkTicketModal(false);
@@ -1669,9 +1673,10 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                     estrela, não por campo; Vencimento é calculado). */}
                 <div className="flex items-start gap-4">
                   <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Prioridade</span>
-                  <div className="flex items-center gap-1">{[1, 2, 3, 4].map(star => (
-                    <button key={star} onClick={() => { setFormPriority(star); handleUpdateTicket({ priority: star }); }}>
-                      <Star size={16} className={cn(star <= formPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-300")} />
+                  {/* 3 estrelas (2026-12-03): nível 1-4 continua gravado igual; Baixa = 0 estrelas. */}
+                  <div className="flex items-center gap-1" title={priorityStarsTitle(formPriority)}>{PRIORITY_STAR_SLOTS.map(star => (
+                    <button key={star} type="button" aria-label={`Prioridade: ${priorityStarsTitle(priorityLevelAfterStarClick(formPriority, star))}`} onClick={() => { const next = priorityLevelAfterStarClick(formPriority, star); setFormPriority(next); handleUpdateTicket({ priority: next }); }}>
+                      <Star size={16} className={cn(star <= starsForPriorityLevel(formPriority) ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-300")} />
                     </button>
                   ))}</div>
                 </div>
@@ -1924,7 +1929,10 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
         <div
           ref={historyPanelRef}
           hidden={isCreating}
-          className={cn("relative w-full border-l border-[var(--border-default)] flex flex-col h-full shrink-0", historyWidth != null ? HISTORY_PANEL_CUSTOM_WIDTH : HISTORY_PANEL_WIDTH)}
+          // Área de notas em âmbar (2026-11-30): é por aqui que a equipe se
+          // comunica, então ela precisa se destacar do resto do ticket, que é
+          // neutro. Cores em --note-* (app/globals.css).
+          className={cn("note-panel-attention relative w-full border-l-2 border-[var(--note-border)] bg-[var(--note-surface)] flex flex-col h-full shrink-0", historyWidth != null ? HISTORY_PANEL_CUSTOM_WIDTH : HISTORY_PANEL_WIDTH)}
         >
           {/* Alça de redimensionar na borda esquerda (só md+). Duplo clique volta ao padrão. */}
           <div
@@ -1944,9 +1952,10 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
               resizingHistory ? "bg-[var(--text-warning-strong)]" : "bg-transparent group-hover:bg-[var(--text-warning-strong)]/60 group-focus-visible:bg-[var(--text-warning-strong)]"
             )} />
           </div>
-          <div className="px-4 py-3 border-b border-[var(--border-default)] flex items-center">
-            <span className="text-xs font-bold uppercase text-[var(--text-warning)] flex items-center gap-1">
-              <Clock size={14} /> HISTÓRICO
+          <div className="px-4 py-3 border-b border-[var(--note-border)] bg-[var(--note-header)] flex items-center gap-2">
+            <History size={16} className="text-[var(--note-text)] shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--note-text)]">
+              Histórico
             </span>
           </div>
           <div className="flex-1 overflow-y-auto p-4">
@@ -1957,10 +1966,11 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
               return visibleMessages.length === 0 ? (
               <div className="flex items-center justify-center h-full">
                 <div className="text-center">
-                  <div className="w-12 h-12 bg-[var(--surface-pill)] rounded-full flex items-center justify-center mx-auto mb-2">
-                    <svg className="w-6 h-6 text-[var(--text-tertiary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 3"/></svg>
+                  <div className="w-12 h-12 bg-[var(--note-header)] rounded-full flex items-center justify-center mx-auto mb-2">
+                    <MessageSquare size={22} className="text-[var(--note-text)]" />
                   </div>
-                  <p className="text-xs text-[var(--text-tertiary)]">NENHUMA ATIVIDADE REGISTRADA</p>
+                  <p className="text-xs font-bold text-[var(--note-text)]">NENHUMA NOTA AINDA</p>
+                  <p className="text-[11px] text-[var(--text-tertiary)] mt-1">Escreva abaixo para falar com a equipe.</p>
                 </div>
               </div>
             ) : (
@@ -1971,11 +1981,23 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                   return (
                     <div key={msg.id} className={cn(
                       "group rounded-lg p-3 border min-w-0",
-                      isSystem ? "bg-[var(--surface-pill)] border-[var(--border-default)] border-dashed" : "bg-[var(--surface-card)] border-[var(--border-default)]"
+                      // Nota: cartão claro com faixa âmbar à esquerda. Evento de
+                      // sistema fica neutro e tracejado, para não competir com as notas.
+                      isSystem
+                        ? "bg-[var(--surface-card)]/60 border-[var(--border-default)] border-dashed"
+                        : "bg-[var(--surface-card)] border-[var(--note-border)] border-l-4 border-l-[var(--note)] shadow-sm"
                     )}>
                       <div className="flex items-center gap-2 mb-1">
-                        {sender && <span className="text-[10px] font-bold text-[var(--text-primary)]">{sender.name}</span>}
-                        <span className="text-[10px] font-bold text-[var(--text-warning)]">
+                        {!isSystem && sender && (
+                          <UserAvatar
+                            name={sender.name}
+                            thumbUrl={sender.avatarThumbUrl}
+                            size={20}
+                            fallbackClassName="bg-[var(--note)] text-white"
+                          />
+                        )}
+                        {sender && <span className={cn("font-bold", isSystem ? "text-[11px] text-[var(--text-secondary)]" : "text-[13px] text-[var(--text-primary)]")}>{sender.name}</span>}
+                        <span className={cn("text-[10px] font-bold", isSystem ? "text-[var(--text-tertiary)]" : "text-[var(--note-text)]")}>
                           <ClientTime date={msg.timestamp} showDate={true} />
                         </span>
                         <div className="ml-auto flex items-center gap-0.5 shrink-0">
@@ -2057,7 +2079,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
             );
             })()}
           </div>
-          <div className="p-4 border-t border-[var(--border-default)]">
+          <div className="p-4 border-t border-[var(--note-border)] bg-[var(--note-header)]">
             {previewAttachments.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-2">
                 {previewAttachments.map(att => (
@@ -2073,7 +2095,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
             )}
             <RichEditor key={composerKey} toolbar="basic" content="" onChange={onNoteDraft} placeholder="Digite sua nota interna... (@ para marcar alguém)" minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} onPasteImages={handleNotePasteImages} />
             <div className="flex justify-between items-center mt-3">
-              <button onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="px-3 py-1 rounded-lg text-xs font-bold border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-card)] flex items-center gap-1 disabled:opacity-50">
+              <button onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="px-1 py-1 text-xs font-bold text-[var(--note-text)] hover:underline flex items-center gap-1 disabled:opacity-50">
                 {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />} {isUploading ? 'ENVIANDO...' : 'ANEXAR'}
               </button>
               <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />

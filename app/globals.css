@@ -63,6 +63,29 @@
   --surface-danger: #FEF2F2;
   --text-danger: #DC2626;
   --text-pill: #475569;
+
+  /* Tons de cor por área (2026-11-30, pedido do usuário: a aplicação estava
+     monocromática). Sempre derivados das cores do tema por color-mix, nunca
+     um hex solto, então acompanham a marca e o modo escuro sozinhos.
+     Significado fixo de cada família — não trocar de uso entre telas:
+     - accent (verde-água): conversa com o CLIENTE e ação principal;
+     - brand (azul de apoio): estrutura/navegação — cabeçalhos de painel,
+       área de dados do chamado;
+     - note (âmbar): comunicação INTERNA da equipe — notas do ticket interno e
+       nota interna do chamado. É a área que precisa chamar atenção. */
+  --tint-accent: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
+  --tint-accent-strong: color-mix(in srgb, var(--accent) 15%, var(--surface-card));
+  --border-accent-soft: color-mix(in srgb, var(--accent) 40%, var(--border-default));
+  --tint-brand: color-mix(in srgb, var(--brand-primary-hover) 6%, var(--surface-card));
+  --tint-brand-strong: color-mix(in srgb, var(--brand-primary-hover) 12%, var(--surface-card));
+  --border-brand-soft: color-mix(in srgb, var(--brand-primary-hover) 30%, var(--border-default));
+  --note: #F59E0B;
+  --note-surface: color-mix(in srgb, var(--note) 7%, var(--surface-card));
+  --note-header: color-mix(in srgb, var(--note) 18%, var(--surface-card));
+  --note-border: color-mix(in srgb, var(--note) 45%, var(--border-default));
+  /* Texto sobre os tons âmbar: #92400E dá ≥6:1 (o --text-warning #D97706 fica
+     em ~3:1 e não serve para texto pequeno). */
+  --note-text: #92400E;
 }
 
 :root.dark {
@@ -124,6 +147,40 @@
   /* Pill neutra (contadores, chips) — mesma matiz navy das superfícies. */
   --surface-pill: #2A384B;
   --text-pill: #B1BBC9;
+
+  /* Tons por área — mesmo significado do modo claro, com mais pigmento:
+     sobre o navy escuro 7% quase não aparece. O azul de apoio (#044C7C) é
+     escuro demais para tingir aqui, então o "brand" usa o --text-info. */
+  --tint-accent: color-mix(in srgb, var(--accent) 12%, var(--surface-card));
+  --tint-accent-strong: color-mix(in srgb, var(--accent) 22%, var(--surface-card));
+  --border-accent-soft: color-mix(in srgb, var(--accent) 45%, var(--border-default));
+  --tint-brand: color-mix(in srgb, var(--text-info) 8%, var(--surface-card));
+  --tint-brand-strong: color-mix(in srgb, var(--text-info) 15%, var(--surface-card));
+  --border-brand-soft: color-mix(in srgb, var(--text-info) 35%, var(--border-default));
+  --note: #F59E0B;
+  --note-surface: color-mix(in srgb, var(--note) 8%, var(--surface-card));
+  --note-header: color-mix(in srgb, var(--note) 20%, var(--surface-card));
+  --note-border: color-mix(in srgb, var(--note) 45%, var(--border-default));
+  --note-text: #FCD34D;
+}
+
+/* Painel de notas chama atenção ao abrir o ticket (2026-11-30): um brilho
+   âmbar que some em ~1,6s. Uma vez só, sem repetir — chamar atenção para
+   sempre vira ruído. Desligado para quem pede menos movimento. */
+/* outline com offset negativo, e não box-shadow inset: a sombra interna fica
+   por baixo do cabeçalho e do compositor (que têm fundo próprio) e só
+   apareceria nas laterais. */
+@keyframes note-panel-attention {
+  0% { outline-color: color-mix(in srgb, var(--note) 75%, transparent); }
+  100% { outline-color: transparent; }
+}
+.note-panel-attention {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  animation: note-panel-attention 1.6s ease-out 0.3s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-panel-attention { animation: none; }
 }
 
 body {

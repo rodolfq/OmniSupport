@@ -11,6 +11,7 @@ import { NewTicketModal } from '@/components/new-ticket-modal';
 import { ChatWidget } from '@/components/chat-widget';
 import { AiAssistantWidget } from '@/components/ai-assistant-widget';
 import { ForcePasswordChange } from '@/components/force-password-change';
+import { ReleaseNotesAnnouncement } from '@/components/release-notes-announcement';
 import { GiroLunchOnboarding } from '@/components/giro-lunch-onboarding';
 import { CalendarEventReminder } from '@/components/calendar-event-reminder';
 import { TicketEvaluationReminder } from '@/components/ticket-evaluation-reminder';
@@ -291,6 +292,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         <MobileBottomNav />
       </div>
       <ForcePasswordChange />
+      <ReleaseNotesAnnouncement />
       <GiroLunchOnboarding />
       <CalendarEventReminder />
       <TicketEvaluationReminder />

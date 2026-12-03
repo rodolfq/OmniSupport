@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { Ticket, TicketStatus, User as UserType, Message, UserRole, StatusConfig, Company, Attachment, PriorityConfig, CategoryConfig, RequestTypeConfig, ProductConfig, InternalTicket, Permission, TicketEvaluation, InternalTicketQueue } from '@/lib/types';
 import { statusesForQueue } from '@/lib/internal-queue-statuses';
 import { cn, selectableOptions, linkifyPlainUrls, htmlHasContent, preserveBlankLines } from '@/lib/utils';
+import { PRIORITY_LEVEL_LABELS, PRIORITY_STAR_SLOTS, starsForPriorityLevel, priorityLevelAfterStarClick, priorityStarsTitle } from '@/lib/priority-stars';
 import { useApp } from '@/app/app-context';
 import { Star, MoreHorizontal, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { TicketMergeModal } from './ticket-merge-modal';
@@ -859,7 +860,7 @@ const loadMessages = async () => {
         const { prioritySync } = await InternalTicketService.linkExisting(ticket.id, internalTicketId);
         if (prioritySync?.synced) {
           const quem = prioritySync.winner === 'ticket' ? 'do chamado (aberto primeiro)' : 'do ticket interno (aberto primeiro)';
-          toast.warning(`Prioridades diferentes — sincronizado para ${prioritySync.starsAfter} estrela(s), ${quem}.`);
+          toast.warning(`Prioridades diferentes — sincronizado para ${priorityStarsTitle(prioritySync.starsAfter)}, ${quem}.`);
         }
       } catch (error) {
         toast.error('Erro ao vincular ticket interno');
@@ -2032,17 +2033,19 @@ const loadMessages = async () => {
                         </div>
                        <div className="flex items-start gap-4">
                           <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Prioridade</span>
-                          <div className="flex items-center gap-0.5 pt-0.5">
-                             {[1, 2, 3, 4].map((star) => {
-                               // Priority mapping
-                               const priorityLabels = ['Baixa', 'Média', 'Alta', 'Urgente'];
-                               const currentStars = priorityLabels.indexOf(mainPriority) + 1;
-                               
+                          <div className="flex items-center gap-0.5 pt-0.5" title={priorityStarsTitle(PRIORITY_LEVEL_LABELS.indexOf(mainPriority as any) + 1)}>
+                             {PRIORITY_STAR_SLOTS.map((star) => {
+                               // 3 estrelas (2026-12-03): Baixa = 0 ... Urgente = 3, ver lib/priority-stars.ts.
+                               const currentLevel = PRIORITY_LEVEL_LABELS.indexOf(mainPriority as any) + 1;
+                               const currentStars = starsForPriorityLevel(currentLevel);
+
                                return (
-                                <button 
+                                <button
                                   key={star}
+                                  type="button"
+                                  aria-label={`Prioridade: ${PRIORITY_LEVEL_LABELS[priorityLevelAfterStarClick(currentLevel, star) - 1]}`}
                                   onClick={() => {
-                                    const nextLabel = priorityLabels[star - 1];
+                                    const nextLabel = PRIORITY_LEVEL_LABELS[priorityLevelAfterStarClick(currentLevel, star) - 1];
                                     if (nextLabel === mainPriority) return;
 
                                     setMainPriority(nextLabel);
@@ -2630,9 +2633,9 @@ const loadMessages = async () => {
                                <div className="flex flex-col gap-1.5">
                                   <label className="text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Prioridade</label>
                                   <div className="flex items-center gap-1">
-                                     {[1, 2, 3].map((star) => (
-                                       <button key={star} onClick={() => setItPriority(star === itPriority && star === 1 ? 0 : star)} className="hover:scale-125 transition-all">
-                                         <Star size={18} className={cn(star <= itPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")} />
+                                     {PRIORITY_STAR_SLOTS.map((star) => (
+                                       <button key={star} type="button" title={priorityStarsTitle(priorityLevelAfterStarClick(itPriority, star))} onClick={() => setItPriority(priorityLevelAfterStarClick(itPriority, star))} className="hover:scale-125 transition-all">
+                                         <Star size={18} className={cn(star <= starsForPriorityLevel(itPriority) ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")} />
                                        </button>
                                      ))}
                                   </div>
@@ -2959,7 +2962,7 @@ const loadMessages = async () => {
                           size={32}
                           fallbackClassName={cn(
                             "text-white font-black shadow-sm",
-                            isInternal ? "bg-[var(--text-warning-strong)]" : "bg-[var(--accent)]"
+                            isInternal ? "bg-[var(--text-warning-strong)]" : isFromCustomer ? "bg-[var(--accent)]" : "bg-[var(--brand-primary-hover)]"
                           )}
                           className="mt-1"
                         />
@@ -3014,7 +3017,12 @@ const loadMessages = async () => {
                              "rich-html p-3 rounded-2xl text-sm leading-relaxed shadow-sm prose prose-sm max-w-none min-w-0 [overflow-wrap:anywhere]",
                              isInternal
                                ? "bg-[var(--surface-warning)] border border-[var(--border-alert)] text-[var(--text-warning)] border-l-4 border-l-amber-400 prose-amber"
-                               : "bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-secondary)]"
+                               // Histórico Cliente (2026-11-30, pedido do usuário): uma cor para
+                               // quem é do cliente e outra para a equipe. Verde-água = cliente,
+                               // azul = analista (tokens --tint-* do app/globals.css).
+                               : isFromCustomer
+                                 ? "bg-[var(--tint-accent)] border border-[var(--border-accent-soft)] border-l-4 border-l-[var(--accent)] text-[var(--text-secondary)]"
+                                 : "bg-[var(--tint-brand)] border border-[var(--border-brand-soft)] border-l-4 border-l-[var(--text-info)] text-[var(--text-secondary)]"
                            )}
                            dangerouslySetInnerHTML={{ __html: linkifyPlainUrls(preserveBlankLines(m.text)) }}
                            />

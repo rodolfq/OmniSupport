@@ -69,7 +69,7 @@ export const TICKET_CONFIG_FIELDS: { grupo: keyof TicketConfigValues; campo: str
   { grupo: 'pontos', campo: 'resolvidoPrimeiroContato', label: 'Nasce resolvido (por chamado)', tipo: 'ponto', referencia: 'Chamado que nasce já resolvido.' },
   { grupo: 'pontos', campo: 'backlog', label: 'Em backlog (por chamado)', tipo: 'ponto', referencia: 'Por chamado aberto além do limite de horas úteis. Valor de exemplo: −2.' },
   { grupo: 'pontos', campo: 'reabertura', label: 'Reaberto (por reabertura)', tipo: 'ponto', referencia: 'Por reabertura de chamado já concluído.' },
-  { grupo: 'interno', campo: 'estrelasMinimas', label: 'Estrelas mínimas para a regra de 2 dias (1 a 4)', tipo: 'regra', referencia: 'Ticket com estrelas (prioridade) a partir deste valor entra na regra. Padrão: 2 (valores 2, 3 e 4).' },
+  { grupo: 'interno', campo: 'estrelasMinimas', label: 'Prioridade mínima para a regra de 2 dias (1 Baixa a 4 Urgente)', tipo: 'regra', referencia: 'Ticket com prioridade a partir deste nível entra na regra (na tela: Baixa = 0 estrelas, Média = 1, Alta = 2, Urgente = 3). Padrão: 2 (Média).' },
   { grupo: 'interno', campo: 'diasUteis', label: 'Dias úteis até ser marcado Resolvido', tipo: 'regra', referencia: 'Dias úteis sem Resolvido antes de sinalizar o ticket. Padrão: 2 dias (horário comercial, 8h às 18h).' },
   { grupo: 'interno', campo: 'diasSemInteracao', label: 'Dias úteis sem interação inicial', tipo: 'regra', referencia: 'Dias úteis sem nenhuma mensagem no ticket antes de alertar o responsável e sinalizar no Dashboard. Padrão: 2 dias (horário comercial, 8h às 18h). Vale para qualquer prioridade.' },
 ];

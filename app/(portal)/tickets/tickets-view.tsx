@@ -969,7 +969,7 @@ export function TicketsView({
         return (
           <td key="priority" className="px-6 py-5">
             <div className="flex items-center gap-0.5">
-              {[1, 2, 3, 4].map((star) => {
+              {[1, 2, 3].map((star) => {
                 const priorityLabels = ["Baixa", "Média", "Alta", "Urgente"];
                 const currentPriority =
                   priorityLabels.indexOf(ticket.priority as string) + 1;
@@ -978,7 +978,7 @@ export function TicketsView({
                     key={star}
                     size={12}
                     className={cn(
-                      star <= currentPriority
+                      star < currentPriority
                         ? "fill-amber-400 text-[var(--text-warning)]"
                         : "text-slate-200",
                     )}
@@ -1095,11 +1095,11 @@ export function TicketsView({
             )}
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
-            {[1, 2, 3, 4].map((star) => (
+            {[1, 2, 3].map((star) => (
               <Star
                 key={star}
                 size={11}
-                className={cn(star <= currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
+                className={cn(star < currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
               />
             ))}
           </div>
@@ -1603,11 +1603,11 @@ export function TicketsView({
                           )}
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
-                          {[1, 2, 3, 4].map((star) => (
+                          {[1, 2, 3].map((star) => (
                             <Star
                               key={star}
                               size={11}
-                              className={cn(star <= currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
+                              className={cn(star < currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
                             />
                           ))}
                         </div>
@@ -2212,11 +2212,11 @@ function TicketKanbanCard({ ticket, onEdit, dragging = false }: { ticket: Ticket
           #{ticket.ticketNumber ? String(ticket.ticketNumber).padStart(4, "0") : ticket.id.slice(0, 8)}
         </span>
         <div className="flex items-center gap-0.5">
-          {[1, 2, 3, 4].map((star) => (
+          {[1, 2, 3].map((star) => (
             <Star
               key={star}
               size={10}
-              className={cn(star <= currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
+              className={cn(star < currentPriority ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-200")}
             />
           ))}
         </div>

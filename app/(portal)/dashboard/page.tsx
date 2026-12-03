@@ -1295,7 +1295,7 @@ function InternalDashboardTicketCard({ ticket, onClick, dragging = false }: { ti
         </span>
         <div className="flex items-end gap-[3px]">
           {[0, 1, 2].map(i => (
-            <div key={i} className={cn("w-[3px] rounded-full", i === 0 ? "h-2" : i === 1 ? "h-3" : "h-4", i < (ticket.priority || 1) ? (ticket.priority === 3 ? "bg-[var(--text-danger)]" : "bg-[var(--text-warning-strong)]") : "bg-[var(--border-default)]")} />
+            <div key={i} className={cn("w-[3px] rounded-full", i === 0 ? "h-2" : i === 1 ? "h-3" : "h-4", i < (ticket.priority || 1) - 1 ? (ticket.priority === 4 ? "bg-[var(--text-danger)]" : "bg-[var(--text-warning-strong)]") : "bg-[var(--border-default)]")} />
           ))}
         </div>
       </div>
@@ -1389,7 +1389,7 @@ function InternalPriorityList({ title, tickets, color, router }: {
             </div>
             <div className="shrink-0 flex items-end gap-[3px]">
               {[0, 1, 2].map(i => (
-                <div key={i} className={cn("w-[3px] rounded-full", i === 0 ? "h-2" : i === 1 ? "h-3" : "h-4", i < (t.priority || 1) ? (t.priority === 3 ? "bg-[var(--text-danger)]" : "bg-[var(--text-warning-strong)]") : "bg-[var(--border-default)]")} />
+                <div key={i} className={cn("w-[3px] rounded-full", i === 0 ? "h-2" : i === 1 ? "h-3" : "h-4", i < (t.priority || 1) - 1 ? (t.priority === 4 ? "bg-[var(--text-danger)]" : "bg-[var(--text-warning-strong)]") : "bg-[var(--border-default)]")} />
               ))}
             </div>
           </div>

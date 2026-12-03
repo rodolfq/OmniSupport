@@ -1211,7 +1211,11 @@ export async function POST(request: NextRequest) {
          RETURNING *`,
         [
           internalTicketId,
-          message.senderId || null,
+          // Nota (não registro automático) é sempre de quem está logado
+          // (2026-11-30): antes o autor vinha do navegador, e dava para gravar
+          // nota em nome de outra pessoa — o que furaria a regra de que só o
+          // autor edita a própria nota.
+          (message.type === 'system' || message.type === 'system_log') ? (message.senderId || null) : user.id,
           message.text,
           message.type || 'text',
           JSON.stringify(attachments)
@@ -1233,8 +1237,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'edit-message') {
-      // Editar nota do histórico (2026-11-12, pedido do usuário) — mesma regra
-      // da exclusão: quem escreve nota (internal:edit), sem permissão própria.
+      // Editar nota do histórico (2026-11-12, pedido do usuário). Desde
+      // 2026-11-30 só o próprio autor da nota (ver checagem abaixo).
       // Registro automático ('system'/'system_log') não se edita: é o sistema
       // contando o que mudou, reescrevê-lo faria o histórico mentir.
       const { messageId, text } = body;
@@ -1246,7 +1250,7 @@ export async function POST(request: NextRequest) {
       }
 
       const msgRes = await query(
-        `SELECT m.id, m.internal_ticket_id, m.content, m.type, m.attachments_data, it.internal_ticket_number
+        `SELECT m.id, m.internal_ticket_id, m.author_id, m.content, m.type, m.attachments_data, it.internal_ticket_number
            FROM public.internal_ticket_messages m
            JOIN public.internal_tickets it ON it.id = m.internal_ticket_id
           WHERE m.id::text = $1`,
@@ -1256,6 +1260,12 @@ export async function POST(request: NextRequest) {
       if (!msg) return NextResponse.json({ error: 'Mensagem não encontrada.' }, { status: 404 });
       if (msg.type === 'system' || msg.type === 'system_log') {
         return NextResponse.json({ error: 'Registros automáticos de alteração não podem ser editados.' }, { status: 400 });
+      }
+      // Só quem escreveu a nota edita (2026-11-30, pedido do usuário) — antes
+      // qualquer um com internal:edit reescrevia a nota de outra pessoa. Nota
+      // sem autor (autor excluído) não tem dono e fica sem edição.
+      if (!msg.author_id || String(msg.author_id) !== String(user.id)) {
+        return NextResponse.json({ error: 'Só quem escreveu a nota pode editá-la.' }, { status: 403 });
       }
 
       // Imagem colada vai pro disco, como em toda gravação de texto rico.

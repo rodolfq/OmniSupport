@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { PRIORITY_LEVEL_LABELS, starsForPriorityLevel, priorityStarsTitle } from '@/lib/priority-stars';
 import { Lock, Ticket, AlertTriangle, CheckCircle2, Clock, ShieldAlert, Bug, Timer, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/app/app-context';
@@ -167,8 +168,10 @@ function formatNumero(n: number): string {
   return `INT-${String(n).padStart(4, '0')}`;
 }
 
-function regraTexto(estrelas: number): string {
-  return `${estrelas} ${estrelas === 1 ? 'estrela' : 'estrelas'} ou mais`;
+// `estrelas` aqui é o NÍVEL gravado (1 Baixa ... 4 Urgente); a tela mostra
+// 0 a 3 estrelas desde 2026-12-03 (lib/priority-stars.ts).
+function regraTexto(nivel: number): string {
+  return nivel >= 4 ? 'Urgente' : `${PRIORITY_LEVEL_LABELS[Math.max(0, nivel - 1)]} ou mais`;
 }
 
 const EXPORT_ANALISTAS: ReportExportConfig<AnalystRow>['columns'] = [
@@ -189,7 +192,7 @@ const EXPORT_TICKETS: ReportExportConfig<TicketRow>['columns'] = [
   { key: 'titulo', label: 'Título' },
   { key: 'status', label: 'Status' },
   { key: 'subStatus', label: 'Sub-status', format: (v) => (v as string) || '—' },
-  { key: 'estrelas', label: 'Prioridade (estrelas)' },
+  { key: 'estrelas', label: 'Prioridade', format: (v) => PRIORITY_LEVEL_LABELS[starsForPriorityLevel(v as number)] },
   { key: 'equipe', label: 'Fila', format: (v) => (v as string) || '—' },
   { key: 'responsavel', label: 'Responsável', format: (v) => (v as string) || 'Sem responsável' },
   { key: 'criadoEm', label: 'Criado em', format: (v) => formatDate(v as string) },
@@ -512,7 +515,7 @@ export default function ReportInternalTicketsPage() {
                     <span className="block text-xs font-bold text-[var(--text-secondary)]">{t.status}</span>
                     {t.subStatus && <span className="block text-[10px] text-[var(--text-tertiary)]">{t.subStatus}</span>}
                   </td>
-                  <td className="py-3 pr-3 text-[var(--text-warning)] whitespace-nowrap" aria-label={`${t.estrelas} estrelas`}>{'★'.repeat(t.estrelas)}</td>
+                  <td className="py-3 pr-3 text-[var(--text-warning)] whitespace-nowrap" title={priorityStarsTitle(t.estrelas)} aria-label={priorityStarsTitle(t.estrelas)}>{'★'.repeat(starsForPriorityLevel(t.estrelas)) || '—'}</td>
                   <td className="py-3 pr-3 text-[var(--text-secondary)]">{t.responsavel || 'Sem responsável'}</td>
                   <td className="py-3 pr-3 text-[var(--text-secondary)] whitespace-nowrap">{formatDate(t.criadoEm)}</td>
                   <td className="py-3 pr-3 text-[var(--text-secondary)] whitespace-nowrap">{formatDate(t.entregaReal)}</td>

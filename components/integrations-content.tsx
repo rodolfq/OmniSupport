@@ -37,7 +37,7 @@ const SCOPE_OPTIONS: { value: string; label: string; description: string }[] = [
   { value: 'tickets:read', label: 'Chamados — Leitura', description: 'Consultar chamados e mensagens visíveis ao cliente' },
   { value: 'tickets:write', label: 'Chamados — Escrita', description: 'Abrir novos chamados e atualizar status, prioridade, classificação e responsável' },
   { value: 'conversations:read', label: 'Conversas — Leitura', description: 'Consultar conversas (WhatsApp) e mensagens' },
-  { value: 'training-conversations:read', label: 'Conversas de clientes em treinamento — Leitura', description: 'Só a lista de conversas encerradas com clientes em treinamento (data e motivo) — sem mensagens nem telefone' },
+  { value: 'training-conversations:read', label: 'Conversas de clientes em treinamento — Leitura', description: 'Só a lista de conversas encerradas com clientes em treinamento (data, motivo, nome e telefone do contato) — sem mensagens' },
   { value: 'companies:read', label: 'Empresas — Leitura', description: 'Listar/consultar empresas (inclui trainingStatus e avaliações)' },
   { value: 'companies:write', label: 'Empresas — Escrita', description: 'Atualizar dados da empresa (nome, indústria, telefone, status de treinamento) — já inclui leitura' },
   { value: 'training-stages:read', label: 'Etapas de treinamento — Leitura', description: 'Consultar a trilha de treinamento (itens e status) de uma empresa' },
