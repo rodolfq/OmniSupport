@@ -25,7 +25,7 @@ import { fileToCompressedAvatarBase64, isValidImageUrl } from '@/lib/image-utils
 import { toast } from 'sonner';
 import { IntegrationsContent } from '@/components/integrations-content';
 import { EmailSettingsContent } from '@/components/email-settings-content';
-import { AiAssistantSettingsContent } from '@/components/ai-assistant-settings-content';
+import { AiSettingsContent } from '@/components/ai-settings-content';
 import { TeamContent } from '@/components/team-content';
 import { PermissionsContent } from '@/components/permissions-content';
 import { QueuesContent } from '@/components/queues-content';
@@ -231,7 +231,7 @@ export default function SettingsPage() {
                   <SettingsNavLink icon={<Database size={16} />} label="Geral do Sistema" active={activeTab === 'system'} onClick={() => setActiveTab('system')} />
                 )}
                 {(hasPermission(Permission.SETTINGS_AI) || hasPermission(Permission.SETTINGS_SYSTEM)) && (
-                  <SettingsNavLink icon={<Bot size={16} />} label="Agente de IA" active={activeTab === 'ai-assistant'} onClick={() => setActiveTab('ai-assistant')} />
+                  <SettingsNavLink icon={<Bot size={16} />} label="Inteligência Artificial" active={activeTab === 'ai-assistant'} onClick={() => setActiveTab('ai-assistant')} />
                 )}
                 {hasPermission(Permission.SETTINGS_AUTOMATION) && (
                   <SettingsNavLink icon={<MessageCircleMore size={16} />} label="Mensagens Automáticas" active={activeTab === 'automated-messages'} onClick={() => setActiveTab('automated-messages')} />
@@ -322,7 +322,7 @@ export default function SettingsPage() {
            )}
            {activeTab === 'ai-assistant' && (hasPermission(Permission.SETTINGS_AI) || hasPermission(Permission.SETTINGS_SYSTEM)) && (
              <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-                <AiAssistantSettingsContent />
+                <AiSettingsContent />
              </div>
            )}
            {activeTab === 'automated-messages' && hasPermission(Permission.SETTINGS_AUTOMATION) && (

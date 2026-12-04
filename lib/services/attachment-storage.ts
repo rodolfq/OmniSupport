@@ -223,43 +223,111 @@ function extensionFor(mime: string, originalName?: string): string {
 }
 
 export interface StoredFile {
-  // Caminho relativo dentro de ATTACHMENTS_DIR (ex.: '2026/08/uuid.png').
+  // Caminho relativo dentro de ATTACHMENTS_DIR (ex.: '2026/12/<uuid>/Relatório.pdf').
   relativePath: string;
-  // URL pública (autenticada) para consumo no front.
+  // URL pública (autenticada) do ARQUIVO ORIGINAL, byte a byte como chegou.
   url: string;
   size: number;
+  // URL de uma cópia só para tocar no navegador, quando o original não toca
+  // (vídeo H.265, áudio de voz sem posição de busca). Ausente = toca o original.
+  playbackUrl?: string;
+}
+
+// Nome original como nome de arquivo em disco: tira só o que nenhum sistema
+// de arquivos aceita (separadores, caracteres de controle, \/:*?"<>|) e
+// limita o tamanho preservando a extensão. Sem nome (mídia do WhatsApp que
+// chega sem nome, imagem colada): "arquivo.<ext do tipo>".
+function safeOriginalFileName(originalName: string | undefined, mimeType: string): string {
+  let name = (originalName || '').split(/[\\/]/).pop() || '';
+  name = name.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '').normalize('NFC');
+  if (!name || name === '.' || name === '..') {
+    name = /octet-stream/i.test(mimeType) ? 'arquivo.bin' : `arquivo.${extensionFor(mimeType)}`;
+  }
+  // 200 bytes deixa folga no limite de 255 dos sistemas de arquivos (UTF-8:
+  // acento ocupa 2 bytes). Corta o nome, nunca a extensão.
+  if (Buffer.byteLength(name) > 200) {
+    const ext = path.extname(name).slice(0, 16);
+    let base = name.slice(0, name.length - ext.length);
+    while (Buffer.byteLength(base + ext) > 200) base = base.slice(0, -1);
+    name = base + ext;
+  }
+  return name;
+}
+
+function urlFor(relativePath: string): string {
+  return ATTACHMENT_URL_PREFIX + relativePath.split('/').map(encodeURIComponent).join('/');
+}
+
+/**
+ * Caminho em disco a partir da URL de um anexo (/api/files/...). Os anexos
+ * gravados desde 2026-12-04 têm o NOME ORIGINAL na URL, codificado (espaço,
+ * acento) — quem lê o arquivo pelo caminho precisa decodificar. URL antiga
+ * (uuid.ext) passa igual. Devolve null se não for URL de anexo em disco.
+ */
+export function attachmentPathFromUrl(url: string | null | undefined): string | null {
+  if (!url || !url.startsWith(ATTACHMENT_URL_PREFIX)) return null;
+  const raw = url.slice(ATTACHMENT_URL_PREFIX.length).split(/[?#]/)[0];
+  try {
+    return raw.split('/').map(decodeURIComponent).join('/');
+  } catch {
+    return raw;
+  }
 }
 
 // Grava o binário e devolve a URL. Particionado por ano/mês pra nenhum
 // diretório acumular dezenas de milhares de entradas — ls/backup em diretório
 // gigante é dolorido em qualquer filesystem.
+//
+// ORIGINAL INTACTO, COM O NOME ORIGINAL (2026-12-04, pedido do usuário):
+// antes o arquivo virava "<uuid>.<ext>" e o vídeo H.265 era SUBSTITUÍDO pela
+// versão H.264 (e o áudio de voz do Pyvon pela versão reencodada) — quem
+// baixava recebia outro nome e, nesses casos, outro arquivo, o que atrapalhava
+// análise (metadados do DVR, por exemplo). Agora cada envio ganha uma pasta
+// "<ano>/<mês>/<uuid>/" (o uuid evita colisão de nomes iguais e mantém o
+// caminho impossível de adivinhar) com o arquivo exatamente como chegou, com
+// o nome original; a cópia para tocar no navegador, quando precisa, fica na
+// mesma pasta como "reproducao.<ext>" e só os players a usam (playbackUrl).
+// O Content-Disposition de /api/files usa o nome do arquivo em disco, então o
+// download sai com o nome original sem nenhum parâmetro extra.
 export async function storeAttachmentBuffer(
   buffer: Buffer,
   mimeType: string,
-  originalName?: string
+  originalName?: string,
+  opts?: { playbackBuffer?: Buffer | null; playbackExt?: string }
 ): Promise<StoredFile> {
-  // Vídeo H.265 vira H.264 antes de gravar (ver transcodeHevcVideoIfNeeded).
-  // O resultado é sempre MP4, então a extensão (que decide o Content-Type
-  // servido por /api/files) passa a ser .mp4.
-  let ext = extensionFor(mimeType, originalName);
-  if (isVideoUpload(mimeType, originalName)) {
-    const converted = await transcodeHevcVideoIfNeeded(buffer);
-    if (converted) {
-      buffer = converted;
-      ext = 'mp4';
+  const now = new Date();
+  const folder = [String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, '0'), crypto.randomUUID()].join('/');
+  const absoluteDir = path.join(getAttachmentsDir(), ...folder.split('/'));
+  await fs.mkdir(absoluteDir, { recursive: true });
+
+  const fileName = safeOriginalFileName(originalName, mimeType);
+  await fs.writeFile(path.join(absoluteDir, fileName), buffer);
+  const relativePath = `${folder}/${fileName}`;
+
+  // Cópia para tocar: a que o chamador já tem (áudio do Pyvon) ou a conversão
+  // de vídeo H.265 (ver transcodeHevcVideoIfNeeded). Falha aqui nunca derruba
+  // o envio: sem cópia, o player usa o original, como antes.
+  let playbackBuffer = opts?.playbackBuffer || null;
+  let playbackExt = opts?.playbackExt || '';
+  if (!playbackBuffer && isVideoUpload(mimeType, originalName)) {
+    playbackBuffer = await transcodeHevcVideoIfNeeded(buffer);
+    playbackExt = 'mp4';
+  }
+  let playbackUrl: string | undefined;
+  if (playbackBuffer && playbackExt) {
+    try {
+      const playbackName = `reproducao.${playbackExt}`;
+      // Arquivo original que já se chama "reproducao.<ext>" não é sobrescrito.
+      if (playbackName !== fileName) {
+        await fs.writeFile(path.join(absoluteDir, playbackName), playbackBuffer);
+        playbackUrl = urlFor(`${folder}/${playbackName}`);
+      }
+    } catch (error) {
+      console.error('[attachment-storage] Falha ao gravar a cópia de reprodução, segue só com o original:', error);
     }
   }
 
-  const now = new Date();
-  const folder = path.join(String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, '0'));
-  const fileName = `${crypto.randomUUID()}.${ext}`;
-  const relativePath = path.posix.join(folder.split(path.sep).join('/'), fileName);
-
-  const absoluteDir = path.join(getAttachmentsDir(), folder);
-  await fs.mkdir(absoluteDir, { recursive: true });
-  await fs.writeFile(path.join(absoluteDir, fileName), buffer);
-
-  return { relativePath, url: `${ATTACHMENT_URL_PREFIX}${relativePath}`, size: buffer.byteLength };
+  return { relativePath, url: urlFor(relativePath), size: buffer.byteLength, playbackUrl };
 }
 
 /**
@@ -318,6 +386,7 @@ export async function persistAttachment(attachment: Attachment): Promise<Attachm
   return {
     ...attachment,
     url: stored.url,
+    ...(stored.playbackUrl ? { playbackUrl: stored.playbackUrl } : {}),
     type: attachment.type || parsed.mimeType,
     size: attachment.size || stored.size
   };
@@ -351,7 +420,7 @@ const INLINE_DATA_IMAGE_RE = /(<img\b[^>]{0,2000}?\bsrc\s*=\s*)(["'])(data:image
  * no volume de anexos e trocando o src pelo link (/api/files/...). Achado em
  * 2026-11-11: uma imagem colada numa nota de ticket interno ficou gravada como
  * 448 mil caracteres de base64 DENTRO do texto e travou o servidor de produção
- * em 100% de CPU (ver prepareTextForEmbedding em embedding-service.ts). Na
+ * em 100% de CPU (no indexador de embeddings, removido em 2026-12-04). Na
  * varredura do mesmo dia havia ainda 50 descrições de chamado (25,8 MB) e 4 de
  * ticket interno no mesmo formato. O editor (components/rich-editor.tsx) já
  * envia a imagem como arquivo, mas isto cobre o resto: HTML colado de outro
@@ -377,7 +446,7 @@ export async function externalizeInlineImages<T extends string | null | undefine
     try {
       const parsed = parseDataUrl(dataUrl.replace(/\s+/g, ''));
       if (parsed && parsed.buffer.byteLength > 0) {
-        const stored = await storeAttachmentBuffer(parsed.buffer, parsed.mimeType, 'imagem-colada');
+        const stored = await storeAttachmentBuffer(parsed.buffer, parsed.mimeType, `imagem-colada.${extensionFor(parsed.mimeType)}`);
         replacement = `${prefix}${quote}${stored.url}${quote}`;
       }
     } catch (err) {

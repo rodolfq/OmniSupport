@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentActionUser } from '@/lib/server-auth';
-import { storeAttachmentBuffer } from '@/lib/services/attachment-storage';
+import { storeAttachmentBuffer, remuxAudioForSeeking } from '@/lib/services/attachment-storage';
 import { MAX_ATTACHMENT_TOTAL_BYTES, MAX_ATTACHMENT_TOTAL_LABEL } from '@/lib/attachment-limits';
 
 // Upload de anexo de VERDADE (multipart/form-data) — substitui o caminho
@@ -42,16 +42,37 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Arquivo excede o limite de ${MAX_ATTACHMENT_TOTAL_LABEL}.` }, { status: 413 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const mimeType = file.type || 'application/octet-stream';
-    const stored = await storeAttachmentBuffer(buffer, mimeType, file.name);
+    let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+    let mimeType = file.type || 'application/octet-stream';
+    let name = file.name || 'arquivo';
+
+    // Gravação de áudio do próprio widget (2026-12-04): o widget grava WAV sem
+    // compressão (o MediaRecorder do navegador gerava arquivos que nem ele
+    // reabria — ver encodeWav em components/chat-widget.tsx), ~6 MB por minuto.
+    // O Pyvon baixa esse áudio de nós para entregar no WhatsApp e desistia no
+    // meio com arquivo grande. Aqui vira OGG/Opus (o formato do áudio de voz
+    // do WhatsApp), ~25x menor. Só para a GRAVAÇÃO do widget, marcada pelo
+    // campo recordedAudio — arquivo escolhido pela pessoa é gravado como veio.
+    // Falhou a conversão: segue com o WAV, como antes.
+    if (formData.get('recordedAudio') === '1' && /^audio\/(wav|x-wav|wave)$/i.test(mimeType)) {
+      const ogg = await remuxAudioForSeeking(buffer);
+      if (ogg) {
+        console.log(`[attachments/upload] gravação convertida para OGG/Opus: ${buffer.byteLength} → ${ogg.byteLength} bytes`);
+        buffer = ogg;
+        mimeType = 'audio/ogg';
+        name = name.replace(/\.wav$/i, '') + '.ogg';
+      }
+    }
+
+    const stored = await storeAttachmentBuffer(buffer, mimeType, name);
 
     return NextResponse.json({
       id: crypto.randomUUID(),
-      name: file.name || 'arquivo',
+      name,
       type: mimeType,
       url: stored.url,
-      size: stored.size
+      size: stored.size,
+      ...(stored.playbackUrl ? { playbackUrl: stored.playbackUrl } : {})
     });
   } catch (error: any) {
     console.error('[attachments/upload] Falha ao gravar anexo:', error);

@@ -749,23 +749,20 @@ export class PyvonService {
         validateStatus: () => true
       });
       if (res.status === 200) {
-        let mimeType = (res.headers['content-type'] as string) || 'application/octet-stream';
+        const mimeType = (res.headers['content-type'] as string) || 'application/octet-stream';
         const disposition = (res.headers['content-disposition'] as string) || '';
         const fileName = disposition.match(/filename="?([^"]+)"?/)?.[1];
-        let buffer = Buffer.from(res.data);
-        // Áudio de voz (OGG/Opus) reencodado na entrada — sem isso o Chrome não
-        // sabe pular/voltar dentro do áudio no widget (ver comentário de
-        // remuxAudioForSeeking). Se o ffmpeg falhar, segue com o buffer
-        // original — pior o áudio herda o bug de busca, não deixa de chegar.
-        if (mimeType.startsWith('audio/')) {
-          const remuxed = await remuxAudioForSeeking(buffer);
-          if (remuxed) {
-            buffer = remuxed;
-            mimeType = 'audio/ogg';
-          }
-        }
-        const stored = await storeAttachmentBuffer(buffer, mimeType, fileName);
-        return { id: crypto.randomUUID(), name: fileName || `pyvon-${pyvonMessageId}`, type: mimeType, url: stored.url, size: stored.size };
+        const buffer = Buffer.from(res.data);
+        // Áudio de voz (OGG/Opus) ganha uma CÓPIA reencodada só para tocar —
+        // sem ela o Chrome não sabe pular/voltar dentro do áudio (ver
+        // remuxAudioForSeeking). Desde 2026-12-04 o original fica intacto e é
+        // o que se baixa; antes ele era substituído pela cópia.
+        const playbackBuffer = mimeType.startsWith('audio/') ? await remuxAudioForSeeking(buffer) : null;
+        const stored = await storeAttachmentBuffer(buffer, mimeType, fileName, { playbackBuffer, playbackExt: 'ogg' });
+        return {
+          id: crypto.randomUUID(), name: fileName || `pyvon-${pyvonMessageId}`, type: mimeType, url: stored.url, size: stored.size,
+          ...(stored.playbackUrl ? { playbackUrl: stored.playbackUrl } : {}),
+        };
       }
       if (res.status === 404 && attempt === 0) {
         await new Promise(r => setTimeout(r, 1000));

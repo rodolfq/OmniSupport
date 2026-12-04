@@ -105,10 +105,9 @@ const permissionGroups = [
     title: 'Comunicação',
     permissions: [
       { id: Permission.CHAT_INTERNAL_VIEW, label: 'Chat interno', desc: 'Permite visualizar e participar das conversas internas da equipe' },
-      // Estava sendo exigida por app/api/ai-assistant/* mas não aparecia aqui:
-      // ninguém conseguia conceder nem revogar pela interface, e quem ficava
-      // sem ela via o widget falhar sem explicação.
-      { id: Permission.AI_ASSISTANT_USE, label: 'Agente de IA', desc: 'Permite usar o widget do Agente de IA — busca em chamados, tickets internos e conversas' },
+      // "Agente de IA" (ai:assistant) saiu daqui em 2026-12-04 junto com o
+      // próprio agente (Sasha). O valor continua no enum só para não invalidar
+      // perfis que já o têm.
       { id: Permission.WHATSAPP_MANAGE, label: 'Conectar canais de WhatsApp', desc: 'Permite parear QR Code / configurar canal Pyvon — mais sensível que só atender chats' },
     ]
   },
@@ -141,7 +140,7 @@ const permissionGroups = [
       { id: Permission.SETTINGS_AUTOMATION, label: 'Mensagens automáticas', desc: 'Configurar respostas e disparos automáticos' },
       { id: Permission.SETTINGS_INTEGRATIONS, label: 'Integrações', desc: 'Gerenciar chaves e integrações externas' },
       { id: Permission.SETTINGS_EMAIL, label: 'E-mail (SMTP)', desc: 'Configurar servidor de envio de e-mail e testar conexão' },
-      { id: Permission.SETTINGS_AI, label: 'Agente de IA (config)', desc: 'Configurar modelo, embeddings e comportamento do Agente de IA (aba própria em Configurações > Sistema)' },
+      { id: Permission.SETTINGS_AI, label: 'Inteligência Artificial (config)', desc: 'Configurar o Detector de Insatisfação e a chave da IA usada pelos resumos de conversa (Configurações > Sistema > Inteligência Artificial)' },
       { id: Permission.QUEUES_MANAGE, label: 'Filas de atendimento', desc: 'Criar e configurar filas do WhatsApp (aba Filas em Configurações)' },
       { id: Permission.HOTFIXES_MANAGE, label: 'Publicações / Hotfixes (editar)', desc: 'Criar e editar publicações, gerenciar modelos de ciclo, arrastar/alterar datas de etapa, linkar chamados, marcar conclusão (aba Hotfixes em Configurações)' },
       { id: Permission.HOTFIXES_VIEW, label: 'Publicações / Hotfixes (ver)', desc: 'Ver a timeline de publicações e etapas, sem poder editar nada — quem tem a permissão de editar acima já ganha esta automaticamente' },

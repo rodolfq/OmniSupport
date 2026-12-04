@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { PyvonService } from '@/lib/services/pyvon-service';
 import { signPyvonMediaUrl } from '@/lib/services/pyvon-media-link';
-import { ATTACHMENT_URL_PREFIX } from '@/lib/services/attachment-storage';
+import { attachmentPathFromUrl } from '@/lib/services/attachment-storage';
 import { query } from '@/lib/db';
 import type { Attachment } from '@/lib/types';
 
@@ -19,8 +19,8 @@ function resolvePyvonMediaUrl(attachment: Attachment): { imageUrl?: string; docu
   let publicUrl: string | null = null;
   if (/^https?:\/\//i.test(attachment.url)) {
     publicUrl = attachment.url; // já é pública (ex.: anexo antigo de outra origem)
-  } else if (attachment.url.startsWith(ATTACHMENT_URL_PREFIX)) {
-    const relativePath = attachment.url.slice(ATTACHMENT_URL_PREFIX.length);
+  } else if (attachmentPathFromUrl(attachment.url)) {
+    const relativePath = attachmentPathFromUrl(attachment.url)!;
     publicUrl = signPyvonMediaUrl(relativePath);
   }
   // data: URL legado (base64, anexo anterior à migração pra disco) não tem

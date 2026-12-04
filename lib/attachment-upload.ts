@@ -16,10 +16,15 @@ import type { Attachment } from '@/lib/types';
 // principal, sem Web Worker — e essa string ainda ia inteira dentro de um
 // único POST em JSON. fetch()+FormData, ao contrário, nunca materializa o
 // arquivo como string JS: o navegador transmite o Blob em stream direto.
-export async function uploadAttachment(fileOrBlob: File | Blob, filename?: string): Promise<Attachment> {
+// `recordedAudio`: gravação feita pelo próprio widget (WAV sem compressão). O
+// servidor converte para OGG/Opus antes de gravar — ver app/api/attachments/
+// upload/route.ts. Nunca usar para arquivo escolhido pela pessoa: esses são
+// gravados exatamente como vieram.
+export async function uploadAttachment(fileOrBlob: File | Blob, filename?: string, opts?: { recordedAudio?: boolean }): Promise<Attachment> {
   const name = filename || (fileOrBlob instanceof File ? fileOrBlob.name : 'arquivo');
   const formData = new FormData();
   formData.append('file', fileOrBlob, name);
+  if (opts?.recordedAudio) formData.append('recordedAudio', '1');
 
   const res = await fetch('/api/attachments/upload', { method: 'POST', body: formData });
   if (!res.ok) {

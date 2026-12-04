@@ -1940,60 +1940,9 @@ CREATE TABLE public.ai_assistant_messages (
 CREATE INDEX IF NOT EXISTS idx_ai_assistant_messages_conversation ON public.ai_assistant_messages(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_ai_assistant_messages_user ON public.ai_assistant_messages(user_id, created_at);
 
--- Busca semântica do Agente de IA (embeddings) — ver migrations/ai_embeddings.sql
--- para a explicação completa das decisões (sem pgvector, sem hook manual
--- por ponto de inserção). Vetores em array nativo (sem extensão) porque
--- pgvector não está disponível no Postgres de produção deste projeto.
-CREATE TABLE public.ai_embeddings (
-  id BIGSERIAL PRIMARY KEY,
-  source_type TEXT NOT NULL, -- 'ticket_message' | 'internal_ticket_message' | 'chat_message' | 'internal_chat_message'
-  source_id UUID NOT NULL,
-  parent_id TEXT,
-  content TEXT NOT NULL,
-  -- REAL[] (4 bytes/número), não DOUBLE PRECISION[] — o modelo já gera Float32;
-  -- ver migrations/ai_embeddings_real.sql.
-  embedding REAL[] NOT NULL,
-  source_created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  indexed_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_embeddings_source ON public.ai_embeddings(source_type, source_id);
-CREATE INDEX IF NOT EXISTS idx_ai_embeddings_parent ON public.ai_embeddings(parent_id);
-CREATE INDEX IF NOT EXISTS idx_ai_embeddings_created_at ON public.ai_embeddings(source_created_at DESC);
-
-CREATE TABLE public.ai_embedding_queue (
-  id BIGSERIAL PRIMARY KEY,
-  source_type TEXT NOT NULL,
-  source_id UUID NOT NULL,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
-  processed_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX IF NOT EXISTS idx_ai_embedding_queue_pending ON public.ai_embedding_queue(created_at) WHERE processed_at IS NULL;
-
--- Trigger de banco em cada uma das 4 tabelas de mensagem — garante que
--- TODA inserção (não importa o caminho de código) entra na fila de
--- indexação sozinha, sem precisar de hook manual espalhado pelo app.
-CREATE OR REPLACE FUNCTION public.ai_enqueue_embedding() RETURNS TRIGGER AS $$
-BEGIN
-  INSERT INTO public.ai_embedding_queue (source_type, source_id) VALUES (TG_ARGV[0], NEW.id);
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_ai_embed_ticket_messages
-  AFTER INSERT ON public.ticket_messages
-  FOR EACH ROW EXECUTE FUNCTION public.ai_enqueue_embedding('ticket_message');
-
-CREATE TRIGGER trg_ai_embed_internal_ticket_messages
-  AFTER INSERT ON public.internal_ticket_messages
-  FOR EACH ROW EXECUTE FUNCTION public.ai_enqueue_embedding('internal_ticket_message');
-
-CREATE TRIGGER trg_ai_embed_chat_messages
-  AFTER INSERT ON public.chat_messages
-  FOR EACH ROW EXECUTE FUNCTION public.ai_enqueue_embedding('chat_message');
-
-CREATE TRIGGER trg_ai_embed_internal_chat_messages
-  AFTER INSERT ON public.internal_chat_messages
-  FOR EACH ROW EXECUTE FUNCTION public.ai_enqueue_embedding('internal_chat_message');
+-- Busca semântica do Agente de IA (ai_embeddings, ai_embedding_queue e os 4
+-- gatilhos trg_ai_embed_*): REMOVIDA em 2026-12-04 junto com o agente —
+-- ver migrations/remove_ai_embeddings.sql.
 
 -- =========================================================================
 -- ALINHAMENTO COM O BANCO DE PRODUÇÃO

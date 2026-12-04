@@ -6,9 +6,7 @@ import {
   getEffectiveAssistantConfig,
   getRawAssistantSettings,
   saveAssistantConfig as saveAssistantConfigService,
-  DEFAULT_SYSTEM_INSTRUCTION
 } from '@/lib/services/ai-assistant-config-service';
-import { isEmbeddingEnabled } from '@/lib/services/embedding-service';
 import {
   processDissatisfactionQueueBatch,
   isDissatisfactionDetectorEnabled,
@@ -16,7 +14,9 @@ import {
 } from '@/lib/services/dissatisfaction-service';
 
 /**
- * Configuração do Agente de IA e do Detector de Insatisfação. Substitui
+ * Configuração de IA (Configurações > Inteligência Artificial): chave do Groq
+ * e Detector de Insatisfação. O caminho /api/ai-assistant ficou por
+ * compatibilidade — o Agente de IA (Sasha) em si foi removido em 2026-12-04. Substitui
  * getAssistantConfig / saveAssistantConfig / getDissatisfactionStats /
  * runDissatisfactionBatchNow.
  *
@@ -34,7 +34,7 @@ async function assertCanManageAssistant(): Promise<{ ok: true; actor: any } | { 
   // agente) — settings:system continua valendo pra quem já administrava por
   // ela, ninguém perde acesso.
   if (!permissions.includes('settings:ai') && !permissions.includes('settings:system')) {
-    return { ok: false, error: 'Você não tem permissão para gerenciar o Agente de IA.' };
+    return { ok: false, error: 'Você não tem permissão para gerenciar a configuração de IA.' };
   }
   return { ok: true, actor };
 }
@@ -100,23 +100,13 @@ export async function GET(request: Request) {
       groqApiKeyConfigured: !!process.env.GROQ_API_KEY,
       // Booleano só — o valor da chave nunca sai do servidor.
       groqApiKeyOverrideConfigured: raw.groqApiKeyOverrideConfigured,
-      embeddingsEnabledInEnv: isEmbeddingEnabled(),
-      defaultSystemInstruction: DEFAULT_SYSTEM_INSTRUCTION,
-      effectiveSystemPrompt: effective.systemPrompt,
-      effectiveModel: effective.model,
-      effectiveSemanticSearchEnabled: effective.semanticSearchEnabled,
-      isPromptCustomized: effective.isPromptCustomized,
-      isModelCustomized: effective.isModelCustomized,
-      rawSemanticSearchOverride: raw.semanticSearchEnabled,
       effectiveDissatisfactionDetectorEnabled: effective.dissatisfactionDetectorEnabled,
       rawDissatisfactionDetectorEnabled: raw.dissatisfactionDetectorEnabled,
-      dissatisfactionExtraInstructions: raw.dissatisfactionExtraInstructions || '',
-      avatarSource: effective.avatarSource,
-      avatarCropOverrides: raw.avatarCropOverrides
+      dissatisfactionExtraInstructions: raw.dissatisfactionExtraInstructions || ''
     });
   } catch (err: any) {
     console.error('Error getting assistant config:', err);
-    return NextResponse.json({ error: 'Erro ao carregar configuração do Agente de IA.' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro ao carregar a configuração de IA.' }, { status: 500 });
   }
 }
 
@@ -143,25 +133,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, processed, requeued });
     }
 
-    const {
-      systemPrompt, model, semanticSearchEnabled, dissatisfactionDetectorEnabled,
-      dissatisfactionExtraInstructions, avatarSource, avatarCropOverrides, groqApiKey
-    } = body;
+    const { dissatisfactionDetectorEnabled, dissatisfactionExtraInstructions, groqApiKey } = body;
 
     // groqApiKey é tri-state (ver ai-assistant-config-service.ts):
     //   ausente   = não mexe na chave salva
     //   null      = remove o override (volta a usar GROQ_API_KEY do .env)
     //   string    = troca para essa chave nova
     // Preservar a distinção entre "ausente" e "null" é o ponto: tratá-las
-    // igual apagaria a chave de quem só quis mudar o prompt.
+    // igual apagaria a chave de quem só quis mudar o detector.
     await saveAssistantConfigService(actor.id, actor.name, {
-      systemPrompt, model, semanticSearchEnabled, dissatisfactionDetectorEnabled,
-      dissatisfactionExtraInstructions, avatarSource, avatarCropOverrides,
+      dissatisfactionDetectorEnabled, dissatisfactionExtraInstructions,
       ...( 'groqApiKey' in body ? { groqApiKey } : {})
     });
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error('Error saving assistant config:', err);
-    return NextResponse.json({ error: err.message || 'Erro ao salvar configuração do Agente de IA.' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Erro ao salvar a configuração de IA.' }, { status: 500 });
   }
 }

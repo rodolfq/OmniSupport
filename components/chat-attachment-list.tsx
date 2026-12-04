@@ -42,7 +42,7 @@ export function ChatAttachmentList({ attachments }: ChatAttachmentListProps) {
         if (isAudioAttachment(attachment)) {
           return (
             <div key={key} className="space-y-1.5">
-              <AudioPlayer src={attachment.url} name={attachment.name} />
+              <AudioPlayer src={attachment.playbackUrl || attachment.url} downloadSrc={attachment.url} name={attachment.name} />
               {attachment.transcription ? (
                 <p className="px-1 text-xs italic leading-snug text-[var(--text-tertiary)]">
                   &quot;{attachment.transcription}&quot;
@@ -60,7 +60,7 @@ export function ChatAttachmentList({ attachments }: ChatAttachmentListProps) {
           return (
             <video
               key={key}
-              src={attachment.url}
+              src={attachment.playbackUrl || attachment.url}
               controls
               preload="metadata"
               className="max-h-64 w-full rounded-xl bg-black"

@@ -3,7 +3,6 @@ import { startAutomationScheduler } from './lib/services/automation-scheduler';
 import { startHotfixScheduler } from './lib/services/hotfix-scheduler';
 import { startReleaseCycleScheduler } from './lib/services/release-cycle-scheduler';
 import { startGoogleCalendarScheduler } from './lib/services/google-calendar-scheduler';
-import { startEmbeddingScheduler } from './lib/services/embedding-scheduler';
 import { startDissatisfactionScheduler } from './lib/services/dissatisfaction-scheduler';
 import { startPyvonInboundRetryScheduler } from './lib/services/pyvon-inbound-events';
 import { SHOULD_RUN_BACKGROUND_JOBS, SERVICE_ROLE } from './lib/runtime-config';
@@ -31,7 +30,6 @@ import { startEventLoopMonitor } from './lib/event-loop-monitor';
   startAutomationScheduler();
   startHotfixScheduler();
   startReleaseCycleScheduler();
-  startEmbeddingScheduler();
   startDissatisfactionScheduler();
   startGoogleCalendarScheduler();
   // Reprocessa mensagens recebidas do Pyvon que falharam (pyvon_inbound_events).

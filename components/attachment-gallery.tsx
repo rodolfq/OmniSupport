@@ -44,7 +44,7 @@ export function AttachmentChipThumb({
   if (isVideoAttachment(attachment)) {
     return (
       <span className="relative inline-flex shrink-0 overflow-hidden rounded bg-black" style={{ width: size, height: size }}>
-        <video src={attachment.url} preload="metadata" muted className="h-full w-full object-cover opacity-80" />
+        <video src={attachment.playbackUrl || attachment.url} preload="metadata" muted className="h-full w-full object-cover opacity-80" />
         <Play size={Math.max(8, size * 0.55)} className="absolute inset-0 m-auto text-white" fill="white" />
       </span>
     );
@@ -282,7 +282,7 @@ export function AttachmentPreviewModal({
               {isVideo ? (
                 <video
                   key={mediaKey(attachment)}
-                  src={attachment.url}
+                  src={attachment.playbackUrl || attachment.url}
                   controls
                   autoPlay
                   className="max-h-full max-w-full rounded-xl bg-black"
@@ -347,7 +347,7 @@ export function AttachmentPreviewModal({
                     >
                       {thumbIsVideo ? (
                         <>
-                          <video src={item.attachment.url} preload="metadata" muted className="h-full w-full object-cover bg-black" />
+                          <video src={item.attachment.playbackUrl || item.attachment.url} preload="metadata" muted className="h-full w-full object-cover bg-black" />
                           <Play size={14} className="absolute inset-0 m-auto text-white drop-shadow" fill="white" />
                         </>
                       ) : (

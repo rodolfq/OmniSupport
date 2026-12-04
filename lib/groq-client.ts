@@ -1,9 +1,9 @@
 import Groq from 'groq-sdk';
 
-// Fábrica compartilhada do cliente Groq — usada pelo Agente de IA
-// (lib/services/ai-assistant-service.ts) e pelo resumo de conversa
-// (lib/services/chat-summary-service.ts). Extraído pra um lugar só pra não
-// duplicar a checagem de configuração/erro entre os dois.
+// Fábrica compartilhada do cliente Groq — usada pelo resumo de conversa
+// (lib/services/chat-summary-service.ts, histórico e chamado) e pelo Detector
+// de Insatisfação. O Agente de IA (Sasha), que também usava, foi removido em
+// 2026-12-04.
 
 export class AssistantNotConfiguredError extends Error {}
 
@@ -14,7 +14,7 @@ export const GROQ_MODEL_NAME = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
 // `apiKeyOverride` vem de ai_assistant_settings.groq_api_key (ver
 // lib/services/ai-assistant-config-service.ts) — chave trocável em
-// Configurações > Agente de IA sem precisar editar o .env nem redeployar.
+// Configurações > Inteligência Artificial sem editar o .env nem redeployar.
 // NULL/vazio = comportamento de sempre, cai pro GROQ_API_KEY do ambiente.
 export function getGroqClient(apiKeyOverride?: string | null): Groq {
   const apiKey = apiKeyOverride || process.env.GROQ_API_KEY;

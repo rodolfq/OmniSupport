@@ -16,7 +16,8 @@ export class DissatisfactionGenerationError extends Error {}
 
 // Depois de N tentativas malsucedidas (429 persistente, JSON inválido do
 // modelo, etc.), desiste permanentemente da linha — mesmo raciocínio de
-// embedding-service.ts (markProcessed mesmo em erro), com algumas
+// antigo indexador de embeddings, removido em 2026-12-04 (markProcessed
+// mesmo em erro), com algumas
 // tentativas de retry antes (o 429 do Groq se resolve sozinho com o tempo).
 export const MAX_DISSATISFACTION_ATTEMPTS = 5;
 

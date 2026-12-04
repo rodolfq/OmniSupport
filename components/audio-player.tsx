@@ -22,11 +22,14 @@ function formatTime(seconds: number): string {
 
 interface AudioPlayerProps {
   src: string;
+  // Link de download, quando diferente do que toca: o player usa a cópia de
+  // reprodução (attachment.playbackUrl) e o download baixa o ORIGINAL.
+  downloadSrc?: string;
   name?: string;
   isOwnMessage?: boolean;
 }
 
-export function AudioPlayer({ src, name, isOwnMessage }: AudioPlayerProps) {
+export function AudioPlayer({ src, downloadSrc, name, isOwnMessage }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -187,7 +190,7 @@ export function AudioPlayer({ src, name, isOwnMessage }: AudioPlayerProps) {
       </button>
 
       <a
-        href={src}
+        href={downloadSrc || src}
         download={name || 'audio.webm'}
         onClick={(e) => e.stopPropagation()}
         className={cn(

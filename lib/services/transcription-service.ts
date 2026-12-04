@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, fork, type ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import os from 'os';
@@ -9,7 +9,7 @@ import { emitChatEvent, excludeActiveViewers } from '@/lib/chat-events';
 import { getTeamUserIds } from '@/lib/services/notification-recipients';
 import { notifyUser } from '@/lib/services/push-service';
 import type { Attachment } from '@/lib/types';
-import { ATTACHMENT_URL_PREFIX, parseDataUrl, readAttachmentFile } from '@/lib/services/attachment-storage';
+import { attachmentPathFromUrl, parseDataUrl, readAttachmentFile } from '@/lib/services/attachment-storage';
 
 // Transcrição de áudio 100% local (Whisper open-source rodando no próprio
 // servidor via @huggingface/transformers + onnxruntime), sem API paga nem
@@ -20,7 +20,7 @@ import { ATTACHMENT_URL_PREFIX, parseDataUrl, readAttachmentFile } from '@/lib/s
 // cada restart rebaixa o modelo inteiro.
 const ENABLED = process.env.ENABLE_AUDIO_TRANSCRIPTION === 'true';
 const MODEL_NAME = process.env.TRANSCRIPTION_MODEL || 'Xenova/whisper-base';
-// Mesmo tratamento de lib/services/embedding-service.ts: HF_HOME quando
+// HF_HOME quando
 // existir (volume `models` no container), ./.cache fora dele. O caminho fixo
 // em process.cwd() falhava com EACCES dentro do container e ainda perdia o
 // download a cada restart, por não estar em volume.
@@ -35,9 +35,8 @@ const CACHE_DIR = process.env.HF_HOME
 // "sem fala identificada" em vez de mostrar o texto em loop ou um erro.
 const NO_SPEECH_TEXT = '[Áudio sem fala identificada]';
 
-// Abaixo desse RMS (~-48 dBFS) o áudio é considerado silêncio/vazio — não
-// vale a pena nem rodar o Whisper, que tende a alucinar em cima disso.
-const SILENCE_RMS_THRESHOLD = 0.004;
+// A checagem de silêncio (RMS abaixo de ~-48 dBFS: nem roda o Whisper) mora
+// em scripts/transcription-worker.mjs, junto com a leitura do PCM.
 
 // Heurística para detectar o loop de alucinação do Whisper: quando o texto
 // tem muitas palavras mas pouquíssimas são únicas (ex.: "o que é" repetido
@@ -60,14 +59,6 @@ const FFMPEG_TIMEOUT_MS = 60_000;
 // margem por segundo de áudio já limitado pelo teto de duração.
 const TRANSCRIBE_BASE_TIMEOUT_MS = 300_000; // 5 minutos
 const TRANSCRIBE_PER_SECOND_BUDGET_MS = 4_000;
-
-function isSilentAudio(samples: Float32Array): boolean {
-  if (samples.length === 0) return true;
-  let sumSquares = 0;
-  for (let i = 0; i < samples.length; i++) sumSquares += samples[i] * samples[i];
-  const rms = Math.sqrt(sumSquares / samples.length);
-  return rms < SILENCE_RMS_THRESHOLD;
-}
 
 function looksLikeHallucinatedLoop(text: string): boolean {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -101,27 +92,128 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 // tira a máquina do resto da aplicação. Ajustável por env (ML_THREADS).
 const ML_THREADS = Math.max(1, Number(process.env.ML_THREADS) || 1);
 
-// Inferência do Whisper ainda em andamento. O timeout (withTimeout) só libera
-// quem esperava o resultado — a inferência nativa continua rodando, sem como
-// cancelar. Antes a próxima da fila começava mesmo assim, e num pico de
-// áudios várias transcrições rodavam juntas (2026-11-18). Agora a próxima
-// espera esta terminar de verdade.
-let inferenceInFlight: Promise<unknown> = Promise.resolve();
+// O Whisper roda num PROCESSO SEPARADO (scripts/transcription-worker.mjs),
+// desde 2026-12-04. Dentro do processo da aplicação, parte do trabalho dele é
+// JavaScript puro e travava a única thread que atende todas as requisições —
+// em produção, 8,8 s parado num áudio de ~90 s, exatamente quando o Pyvon
+// tentava baixar esse áudio para mandar ao cliente (recebia zero bytes,
+// desistia, e a mensagem aparecia "não enviada"). O processo fica no ar e
+// carrega o modelo uma vez; estourou o prazo, é encerrado de verdade (antes a
+// inferência seguia rodando sem como cancelar) e outro sobe no próximo áudio.
+// A fila (enqueue) continua: 1 transcrição por vez.
+const WORKER_SCRIPT = path.join(process.cwd(), 'scripts', 'transcription-worker.mjs');
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let transcriberPromise: Promise<any> | null = null;
-async function getTranscriber() {
-  if (!transcriberPromise) {
-    transcriberPromise = (async () => {
-      const { pipeline, env } = await import('@huggingface/transformers');
-      env.cacheDir = CACHE_DIR;
-      return pipeline('automatic-speech-recognition', MODEL_NAME, {
-        dtype: 'q8',
-        session_options: { intraOpNumThreads: ML_THREADS, interOpNumThreads: 1 }
-      });
-    })();
+type WorkerReply = { id: string; text?: string; silent?: boolean; error?: string };
+let worker: ChildProcess | null = null;
+const pending = new Map<string, { resolve: (r: WorkerReply) => void; reject: (e: Error) => void }>();
+
+function getWorker(): ChildProcess {
+  if (worker && worker.connected) return worker;
+  const child = fork(WORKER_SCRIPT, [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: process.env });
+  child.on('message', (msg: WorkerReply) => {
+    const entry = msg?.id ? pending.get(msg.id) : undefined;
+    if (!entry) return;
+    pending.delete(msg.id);
+    entry.resolve(msg);
+  });
+  child.on('exit', (code, signal) => {
+    if (worker === child) worker = null;
+    for (const [id, entry] of pending) {
+      pending.delete(id);
+      entry.reject(new Error(`Processo de transcrição encerrou (${signal || `código ${code}`})`));
+    }
+  });
+  child.on('error', (err) => console.error('[transcription] Erro no processo de transcrição:', err));
+  worker = child;
+  return child;
+}
+
+function transcribeInWorker(pcmPath: string, timeoutMs: number): Promise<WorkerReply> {
+  return new Promise((resolve, reject) => {
+    const id = randomUUID();
+    const child = getWorker();
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) return;
+      pending.delete(id);
+      child.kill('SIGKILL'); // cancela de verdade; o próximo áudio sobe outro processo
+      reject(new Error(`Transcrição excedeu ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    pending.set(id, {
+      resolve: (r) => { clearTimeout(timer); resolve(r); },
+      reject: (e) => { clearTimeout(timer); reject(e); },
+    });
+    child.send({ type: 'transcribe', id, pcmPath, model: MODEL_NAME, cacheDir: CACHE_DIR, threads: ML_THREADS });
+  });
+}
+
+// ---------------------------------------------------------------- Gemini
+// Provedor da transcrição (2026-12-04, pedido do usuário: "as transcrições são
+// horríveis" com o Whisper local; o Radar, outra aplicação da empresa, usa o
+// Gemini e fica bom). TRANSCRIPTION_PROVIDER=gemini|local; sem a variável,
+// usa o Gemini quando há GEMINI_API_KEY e o Whisper local quando não há.
+// ENABLE_AUDIO_TRANSCRIPTION continua sendo o liga/desliga geral.
+// ATENÇÃO: com o Gemini, o áudio (de clientes inclusive) é enviado ao Google.
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_TRANSCRIPTION_MODEL || 'gemini-2.5-flash';
+const PROVIDER: 'gemini' | 'local' =
+  process.env.TRANSCRIPTION_PROVIDER === 'local' ? 'local'
+    : process.env.TRANSCRIPTION_PROVIDER === 'gemini' || GEMINI_API_KEY ? 'gemini'
+      : 'local';
+const GEMINI_TIMEOUT_MS = 120_000;
+// O que o modelo responde quando não há fala — vira NO_SPEECH_TEXT.
+const GEMINI_NO_SPEECH = '[SEM_FALA]';
+const GEMINI_PROMPT = [
+  'Transcreva este áudio fielmente, palavra por palavra, em português do Brasil.',
+  'É um atendimento de suporte técnico (rastreamento veicular, câmeras, DVR, aplicativo). Mantenha nomes, números, placas e termos técnicos como foram falados.',
+  'Não resuma, não traduza, não corrija o que a pessoa disse e não acrescente comentários.',
+  'Responda somente com o texto transcrito, sem marcação de tempo nem identificação de quem fala.',
+  `Se não houver fala (silêncio, ruído ou só música), responda exatamente ${GEMINI_NO_SPEECH}.`,
+].join(' ');
+
+async function transcribeWithGemini(ogg: Buffer): Promise<string> {
+  if (!GEMINI_API_KEY) {
+    throw new Error('GEMINI_API_KEY não está definida — configure a chave no .env ou use TRANSCRIPTION_PROVIDER=local.');
   }
-  return transcriberPromise;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+      {
+        method: 'POST',
+        // Chave no cabeçalho, não na URL: URL costuma ir parar em log.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: GEMINI_PROMPT },
+              { inline_data: { mime_type: 'audio/ogg', data: ogg.toString('base64') } },
+            ],
+          }],
+          generationConfig: { temperature: 0 },
+        }),
+      }
+    );
+    const body: any = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = body?.error?.message || `HTTP ${res.status}`;
+      throw new Error(`Gemini (HTTP ${res.status}): ${reason}`);
+    }
+    const parts: any[] = body?.candidates?.[0]?.content?.parts || [];
+    const text = parts.map(p => p?.text || '').join('').trim();
+    if (!text) {
+      const why = body?.candidates?.[0]?.finishReason || body?.promptFeedback?.blockReason || 'resposta vazia';
+      throw new Error(`Gemini não devolveu texto (${why})`);
+    }
+    return text;
+  } catch (error: any) {
+    if (error?.name === 'AbortError') throw new Error(`Gemini excedeu ${GEMINI_TIMEOUT_MS / 1000}s transcrevendo o áudio`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Lê o áudio de onde ele estiver: anexo novo mora em disco (/api/files/...,
@@ -131,8 +223,8 @@ async function loadAudioBuffer(url: string): Promise<Buffer> {
   const parsed = parseDataUrl(url);
   if (parsed) return parsed.buffer;
 
-  if (url?.startsWith(ATTACHMENT_URL_PREFIX)) {
-    const buffer = await readAttachmentFile(url.slice(ATTACHMENT_URL_PREFIX.length));
+  if (attachmentPathFromUrl(url)) {
+    const buffer = await readAttachmentFile(attachmentPathFromUrl(url)!);
     if (buffer) return buffer;
     throw new Error('Arquivo de áudio não encontrado no volume de anexos');
   }
@@ -149,7 +241,11 @@ async function loadAudioBuffer(url: string): Promise<Buffer> {
 // no sistema), depois o do ffmpeg-static, e por último o PATH.
 const FFMPEG_BIN = process.env.FFMPEG_PATH || (ffmpegPath as unknown as string) || 'ffmpeg';
 
-async function decodeToPcm16k(audioUrl: string): Promise<Float32Array> {
+// Converte o áudio com o ffmpeg e devolve o CAMINHO do arquivo gerado (quem
+// chama apaga depois). 'pcm' = PCM 16 kHz mono s16le, para o Whisper local;
+// 'ogg' = OGG/Opus 16 kHz mono 24 kbps, para o Gemini (10 min ≈ 1,8 MB, cabe
+// inteiro na requisição).
+async function convertAudio(audioUrl: string, format: 'pcm' | 'ogg'): Promise<string> {
   const buffer = await loadAudioBuffer(audioUrl);
 
   // Falta do binário é erro de EMPACOTAMENTO, não do áudio: o ENOENT cru
@@ -170,7 +266,7 @@ async function decodeToPcm16k(audioUrl: string): Promise<Float32Array> {
   const tmpDir = os.tmpdir();
   const jobId = randomUUID();
   const inputPath = path.join(tmpDir, `transcribe-in-${jobId}`);
-  const outputPath = path.join(tmpDir, `transcribe-out-${jobId}.pcm`);
+  const outputPath = path.join(tmpDir, `transcribe-out-${jobId}.${format}`);
 
   await fs.writeFile(inputPath, buffer);
 
@@ -183,7 +279,7 @@ async function decodeToPcm16k(audioUrl: string): Promise<Float32Array> {
         '-t', String(MAX_DURATION_SECONDS),
         '-ar', '16000',
         '-ac', '1',
-        '-f', 's16le',
+        ...(format === 'pcm' ? ['-f', 's16le'] : ['-c:a', 'libopus', '-b:a', '24k']),
         outputPath
       ]);
       let stderr = '';
@@ -212,28 +308,13 @@ async function decodeToPcm16k(audioUrl: string): Promise<Float32Array> {
       });
     });
 
-    const pcm = await fs.readFile(outputPath);
-    const samples = new Float32Array(pcm.length / 2);
-    for (let i = 0; i < samples.length; i++) {
-      samples[i] = pcm.readInt16LE(i * 2) / 32768;
-    }
-    return samples;
+    return outputPath;
+  } catch (error) {
+    await fs.unlink(outputPath).catch(() => {});
+    throw error;
   } finally {
-    await Promise.all([
-      fs.unlink(inputPath).catch(() => {}),
-      fs.unlink(outputPath).catch(() => {})
-    ]);
+    await fs.unlink(inputPath).catch(() => {});
   }
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
-    promise.then(
-      (value) => { clearTimeout(timer); resolve(value); },
-      (err) => { clearTimeout(timer); reject(err); }
-    );
-  });
 }
 
 // Transcreve um áudio (URL do anexo: /api/files/... em disco, ou data: URL
@@ -245,34 +326,31 @@ export async function transcribeAudio(audioUrl: string): Promise<string | null> 
   if (!ENABLED) return null;
 
   return enqueue(async () => {
-    const samples = await decodeToPcm16k(audioUrl);
-    if (isSilentAudio(samples)) return NO_SPEECH_TEXT;
+    if (PROVIDER === 'gemini') {
+      const oggPath = await convertAudio(audioUrl, 'ogg');
+      try {
+        const text = await transcribeWithGemini(await fs.readFile(oggPath));
+        if (!text || text === GEMINI_NO_SPEECH) return NO_SPEECH_TEXT;
+        return looksLikeHallucinatedLoop(text) ? NO_SPEECH_TEXT : text;
+      } finally {
+        await fs.unlink(oggPath).catch(() => {});
+      }
+    }
 
-    const durationSeconds = samples.length / 16000;
-    const transcriber = await getTranscriber();
-    const inferenceTimeoutMs = TRANSCRIBE_BASE_TIMEOUT_MS + durationSeconds * TRANSCRIBE_PER_SECOND_BUDGET_MS;
-
-    // Promise.race não mata de fato uma inferência nativa em andamento (não
-    // tem um handle pra cancelar, ao contrário do processo do ffmpeg acima)
-    // — mas libera a vaga da fila pro próximo áudio em vez de travar tudo
-    // atrás de um caso patológico, que é o que importa pra não empacar o
-    // servidor inteiro.
-    await inferenceInFlight;
-    const inference = transcriber(samples, {
-      language: 'portuguese',
-      task: 'transcribe',
-      chunk_length_s: 30,
-      stride_length_s: 5
-    });
-    inferenceInFlight = Promise.resolve(inference).catch(() => {});
-    const result = await withTimeout<any>(
-      inference,
-      inferenceTimeoutMs,
-      `Transcrição excedeu ${Math.round(inferenceTimeoutMs / 1000)}s`
-    );
-    const text = (Array.isArray(result) ? result[0]?.text : result?.text)?.trim();
-    if (!text) return null;
-    return looksLikeHallucinatedLoop(text) ? NO_SPEECH_TEXT : text;
+    const pcmPath = await convertAudio(audioUrl, 'pcm');
+    try {
+      // 16 kHz × 2 bytes por amostra.
+      const durationSeconds = (await fs.stat(pcmPath)).size / 32000;
+      const inferenceTimeoutMs = TRANSCRIBE_BASE_TIMEOUT_MS + durationSeconds * TRANSCRIBE_PER_SECOND_BUDGET_MS;
+      const reply = await transcribeInWorker(pcmPath, inferenceTimeoutMs);
+      if (reply.error) throw new Error(reply.error);
+      if (reply.silent) return NO_SPEECH_TEXT;
+      const text = reply.text?.trim();
+      if (!text) return null;
+      return looksLikeHallucinatedLoop(text) ? NO_SPEECH_TEXT : text;
+    } finally {
+      await fs.unlink(pcmPath).catch(() => {});
+    }
   });
 }
 

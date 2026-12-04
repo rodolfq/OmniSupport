@@ -9,7 +9,6 @@ import { useTheme } from '@/app/theme-provider';
 import { usePathname, useRouter } from 'next/navigation';
 import { NewTicketModal } from '@/components/new-ticket-modal';
 import { ChatWidget } from '@/components/chat-widget';
-import { AiAssistantWidget } from '@/components/ai-assistant-widget';
 import { ForcePasswordChange } from '@/components/force-password-change';
 import { ReleaseNotesAnnouncement } from '@/components/release-notes-announcement';
 import { GiroLunchOnboarding } from '@/components/giro-lunch-onboarding';
@@ -238,7 +237,6 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               >
                 {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
               </button>
-              <AiAssistantWidget />
               <div className="relative">
                 <button
                   onClick={() => {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { Attachment } from '@/lib/types';
-import { ATTACHMENT_URL_PREFIX, parseDataUrl, readAttachmentFile } from '@/lib/services/attachment-storage';
+import { attachmentPathFromUrl, parseDataUrl, readAttachmentFile } from '@/lib/services/attachment-storage';
 import { lookup as lookupMime } from '@/lib/mime-types';
 
 // Serve um anexo de chat por messageId+attachmentId — usado pelo link "Baixar
@@ -45,8 +45,8 @@ export async function GET(request: NextRequest) {
     if (parsed) {
       buffer = parsed.buffer;
       mime = parsed.mimeType || mime;
-    } else if (attachment.url.startsWith(ATTACHMENT_URL_PREFIX)) {
-      const relativePath = attachment.url.slice(ATTACHMENT_URL_PREFIX.length);
+    } else if (attachmentPathFromUrl(attachment.url)) {
+      const relativePath = attachmentPathFromUrl(attachment.url)!;
       buffer = await readAttachmentFile(relativePath);
       if (buffer && !attachment.type) mime = lookupMime(relativePath);
     }
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         'Content-Type': mime,
-        'Content-Disposition': `attachment; filename="${encodeURIComponent(attachment.name || 'arquivo')}"`,
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name || 'arquivo')}`,
         'Content-Length': String(buffer.byteLength),
         'Cache-Control': 'private, max-age=3600',
       },

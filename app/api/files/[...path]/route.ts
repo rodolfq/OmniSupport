@@ -71,18 +71,39 @@ function fileToWebStream(nodeStream: ReturnType<typeof createReadStream>): Reada
   });
 }
 
-function buildContentDisposition(forceDownload: boolean, downloadName: string): string {
-  return `${forceDownload ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(downloadName)}`;
+// downloadName null = cabeçalho sem nome: aí vale o atributo `download` do
+// link (que as telas preenchem com o nome original do anexo). O nome do
+// Content-Disposition, quando existe, VENCE o atributo do link.
+function buildContentDisposition(forceDownload: boolean, downloadName: string | null): string {
+  const kind = forceDownload ? 'attachment' : 'inline';
+  return downloadName ? `${kind}; filename*=UTF-8''${encodeURIComponent(downloadName)}` : kind;
 }
+
+// Anexo gravado antes de 2026-12-04: "<ano>/<mês>/<uuid>.<ext>". O nome em
+// disco é o código, não o nome original — não mandá-lo como nome de download.
+const LEGACY_UUID_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/i;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path: segments } = await context.params;
-  const relativePath = (segments || []).join('/');
+  let relativePath = (segments || []).join('/');
   if (!relativePath) {
     return NextResponse.json({ error: 'Caminho inválido.' }, { status: 400 });
   }
 
-  const stat = await statAttachmentFile(relativePath);
+  // Desde 2026-12-04 o nome ORIGINAL do arquivo está na URL (codificado:
+  // espaço, acento). Tenta o caminho como chegou e, se não existir, a versão
+  // decodificada — funciona se o Next já tiver decodificado o parâmetro ou
+  // não, e não quebra nome com "%" de verdade ("100%.pdf").
+  let stat = await statAttachmentFile(relativePath);
+  if (!stat) {
+    try {
+      const decoded = (segments || []).map(decodeURIComponent).join('/');
+      if (decoded !== relativePath) {
+        stat = await statAttachmentFile(decoded);
+        if (stat) relativePath = decoded;
+      }
+    } catch { /* sequência % inválida: segue como 404 */ }
+  }
   if (!stat) {
     return NextResponse.json({ error: 'Anexo não encontrado.' }, { status: 404 });
   }
@@ -92,13 +113,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   // ?download=1 força "Salvar como"; sem isso o navegador exibe inline, que é
   // o que as <img>/<audio>/<video> da conversa precisam.
   const forceDownload = request.nextUrl.searchParams.get('download') === '1';
-  const downloadName = request.nextUrl.searchParams.get('name') || fileName;
+  const downloadName = request.nextUrl.searchParams.get('name') || (LEGACY_UUID_FILE.test(fileName) ? null : fileName);
 
   const baseHeaders: Record<string, string> = {
     'Content-Type': lookupMime(fileName),
     'Content-Disposition': buildContentDisposition(forceDownload, downloadName),
     // private: é conteúdo autenticado, não pode ficar em cache compartilhado
-    // de proxy/CDN. O arquivo em si é imutável (nome é UUID), daí o immutable.
+    // de proxy/CDN. O arquivo em si é imutável (pasta com UUID por envio, nunca
+    // regravada), daí o immutable.
     'Cache-Control': 'private, max-age=31536000, immutable',
     'Accept-Ranges': 'bytes'
   };

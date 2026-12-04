@@ -124,10 +124,9 @@ export enum Permission {
   SETTINGS_AUTOMATION = 'settings:automation',
   SETTINGS_INTEGRATIONS = 'settings:integrations',
   SETTINGS_EMAIL = 'settings:email',
-  // Agente de IA (aba própria em Configurações > Sistema) — separada de
-  // SETTINGS_SYSTEM pelo mesmo motivo de SETTINGS_AUTOMATION/SETTINGS_EMAIL
-  // acima: mexer na configuração do agente (modelo, embeddings) é uma
-  // capacidade diferente de mexer em categoria/status/prioridade.
+  // Configurações > Sistema > Inteligência Artificial (Detector de
+  // Insatisfação + chave do Groq dos resumos) — separada de SETTINGS_SYSTEM
+  // pelo mesmo motivo de SETTINGS_AUTOMATION/SETTINGS_EMAIL acima.
   SETTINGS_AI = 'settings:ai',
   QUEUES_MANAGE = 'queues:manage',
   DASHBOARD_VIEW = 'dashboard:view',
@@ -179,10 +178,9 @@ export enum Permission {
   // propósito (pedido do usuário): nasce desmarcada em todo perfil, e é
   // concedida depois a quem precisar. Administrador recebe automaticamente.
   INTERNAL_LINKED_TICKETS = 'internal:linked_tickets',
-  // Widget flutuante do Agente de IA (busca em chat com cliente, chat de
-  // grupo interno, chamados e tickets internos) — concedida por padrão aos
-  // perfis de Equipe/Time Interno na migration que introduziu o agente (ver
-  // migrations/ai_assistant.sql), não só a quem administra o sistema.
+  // SEM USO desde 2026-12-04: o Agente de IA (Sasha) foi removido. Fica no
+  // enum só para não invalidar os perfis que já a têm gravada; não aparece
+  // mais na tela de permissões.
   AI_ASSISTANT_USE = 'ai:assistant',
   // Giro de Atendimento (rodízio diário da equipe). Duas permissões porque as
   // duas coisas são bem diferentes: VIEW é o uso do dia a dia — abrir a tela,
@@ -609,6 +607,10 @@ export interface Attachment {
   type: string;
   url: string;
   size: number;
+  // Cópia só para TOCAR no navegador (vídeo H.265 convertido, áudio de voz
+  // reencodado), gravada ao lado do original desde 2026-12-04. Players usam
+  // playbackUrl ?? url; download e envio usam sempre `url` (o original).
+  playbackUrl?: string;
   // Preenchido de forma assíncrona depois do envio, quando a transcrição
   // local de áudio está habilitada (ver lib/services/transcription-service.ts).
   transcription?: string;

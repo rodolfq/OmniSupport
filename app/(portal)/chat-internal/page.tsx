@@ -45,7 +45,7 @@ import { MessageReactions } from '@/components/message-reactions';
 import { UserAvatar } from '@/components/user-avatar';
 import { GroupSeenBy } from '@/components/group-seen-by';
 import { InternalGroup, ChatMessage, User, UserRole, Permission, AnalystStatus } from '@/lib/types';
-import { ClientTime } from '@/components/client-time';
+import { ClientTime, BRASILIA_TIME_ZONE } from '@/components/client-time';
 import { InternalChatService } from '@/lib/services/chat-service';
 import { UserService } from '@/lib/services/user-service';
 import { fetchAnalystStatuses } from '@/lib/services/config-service';
@@ -720,10 +720,9 @@ export default function ChatInternalPage() {
     const images = Array.from(data.files || []).filter(f => f.type.startsWith('image/'));
     if (images.length === 0) return;
     e.preventDefault();
-    // Hora local de quem colou (toISOString daria UTC, 3h adiantado).
-    const d = new Date();
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    // Hora de Brasília (2026-12-04: o chat interno mostra tudo nesse fuso, não
+    // no do computador). sv-SE dá "AAAA-MM-DD HH:MM:SS", fácil de compactar.
+    const stamp = new Date().toLocaleString('sv-SE', { timeZone: BRASILIA_TIME_ZONE }).replace(/[-:]/g, '').replace(' ', '-');
     const named = images.map((f, i) => {
       const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
       const generic = !f.name || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name);
@@ -1471,7 +1470,7 @@ export default function ChatInternalPage() {
                               "text-[10px] font-bold",
                               hasUnread ? "text-[var(--accent-text)]" : "text-[var(--text-tertiary)]"
                             )}>
-                              {room.lastMessageAt ? new Date(room.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                              {room.lastMessageAt ? new Date(room.lastMessageAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: BRASILIA_TIME_ZONE }) : ''}
                             </span>
                           </div>
                           {hasUnread && (
@@ -1730,7 +1729,7 @@ export default function ChatInternalPage() {
                                           {msg.senderName}
                                         </span>
                                         <span className="text-[11px] font-medium text-[var(--text-tertiary)]">
-                                          <ClientTime date={msg.timestamp} showDate showTime />
+                                          <ClientTime date={msg.timestamp} showDate showTime timeZone={BRASILIA_TIME_ZONE} />
                                         </span>
                                       </div>
 
@@ -2076,7 +2075,7 @@ export default function ChatInternalPage() {
                       </div>
 
                       <span className="flex items-center gap-1.5 text-[9px] font-bold text-[var(--text-tertiary)] mt-1 px-1">
-                        <ClientTime date={msg.timestamp} showDate showTime />
+                        <ClientTime date={msg.timestamp} showDate showTime timeZone={BRASILIA_TIME_ZONE} />
                         {isMine && (() => {
                           // 3 estados persistidos de verdade agora (antes
                           // era só client-side): 1 check = enviado, 2

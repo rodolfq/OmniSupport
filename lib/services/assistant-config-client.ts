@@ -1,8 +1,7 @@
 import { apiJson } from '../api-client';
-import type { AvatarCropOverrides } from '../ai-assistant-avatar-options';
 
 /**
- * Configuração do Agente de IA, do lado do cliente — substitui
+ * Configuração de IA (chave do Groq + Detector de Insatisfação), do lado do cliente — substitui
  * getAssistantConfig / saveAssistantConfig / getDissatisfactionStats /
  * runDissatisfactionBatchNow na separação front/back.
  *
@@ -16,26 +15,18 @@ export async function getAssistantConfig(): Promise<any> {
   try {
     return await apiJson('/api/ai-assistant/config');
   } catch (err: any) {
-    return { error: err?.message || 'Erro ao carregar configuração do Agente de IA.' };
+    return { error: err?.message || 'Erro ao carregar a configuração de IA.' };
   }
 }
 
 export async function saveAssistantConfig(
-  systemPrompt: string | null,
-  model: string | null,
-  semanticSearchEnabled: boolean | null,
   dissatisfactionDetectorEnabled: boolean | null,
   dissatisfactionExtraInstructions: string | null,
-  avatarSource: string | null,
-  avatarCropOverrides: AvatarCropOverrides | null,
   // Tri-state: omitido = não mexe na chave salva; null = remove o override
   // (volta ao GROQ_API_KEY do .env); string = troca pela chave nova.
   ...rest: [groqApiKey?: string | null]
 ): Promise<{ success?: true; error?: string }> {
-  const body: Record<string, unknown> = {
-    systemPrompt, model, semanticSearchEnabled, dissatisfactionDetectorEnabled,
-    dissatisfactionExtraInstructions, avatarSource, avatarCropOverrides
-  };
+  const body: Record<string, unknown> = { dissatisfactionDetectorEnabled, dissatisfactionExtraInstructions };
   // Só inclui a chave quando o chamador de fato passou o argumento — é o que
   // preserva o tri-state ao atravessar o JSON (`undefined` sumiria na
   // serialização e viraria indistinguível de `null`, que APAGA a chave).
@@ -44,7 +35,7 @@ export async function saveAssistantConfig(
   try {
     return await apiJson('/api/ai-assistant/config', { method: 'POST', body: JSON.stringify(body) });
   } catch (err: any) {
-    return { error: err?.message || 'Erro ao salvar configuração do Agente de IA.' };
+    return { error: err?.message || 'Erro ao salvar a configuração de IA.' };
   }
 }
 

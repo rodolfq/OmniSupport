@@ -1289,9 +1289,6 @@ export async function POST(request: NextRequest) {
           kind: 'note', text: newText, mentionedIds: novos, onlyMentioned: true
         });
       }
-      // Recoloca na fila do Agente de IA pra reindexar o texto novo (o gatilho
-      // do banco só enfileira no INSERT). Tabela opcional.
-      await query(`INSERT INTO public.ai_embedding_queue (source_type, source_id) VALUES ('internal_ticket_message', $1)`, [msg.id]).catch(() => {});
 
       logAudit({
         actorId: user.id,
@@ -1335,11 +1332,6 @@ export async function POST(request: NextRequest) {
       }
 
       await query('DELETE FROM public.internal_ticket_messages WHERE id = $1', [msg.id]);
-      // Tira também da busca do Agente de IA — senão ele continuaria citando
-      // um texto que não existe mais no ticket. Tabelas opcionais (só existem
-      // com a migration de embeddings): erro aqui não desfaz a exclusão.
-      await query(`DELETE FROM public.ai_embeddings WHERE source_type = 'internal_ticket_message' AND source_id = $1`, [msg.id]).catch(() => {});
-      await query(`DELETE FROM public.ai_embedding_queue WHERE source_type = 'internal_ticket_message' AND source_id = $1 AND processed_at IS NULL`, [msg.id]).catch(() => {});
 
       // O conteúdo apagado fica guardado no Log de Alterações — some do
       // ticket, mas não some sem rastro.

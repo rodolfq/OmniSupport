@@ -2982,7 +2982,10 @@ useEffect(() => {
     }
 
     try {
-      const attachment = await uploadAttachment(wavBlob, `audio-${Date.now()}.wav`);
+      // O servidor converte esta gravação para OGG/Opus (~25x menor): o Pyvon
+      // baixa o áudio de nós para mandar ao WhatsApp, e o WAV de vários MB
+      // estourava o prazo dele (ver app/api/attachments/upload/route.ts).
+      const attachment = await uploadAttachment(wavBlob, `audio-${Date.now()}.wav`, { recordedAudio: true });
       setChatAttachments(prev => [...prev, attachment]);
       console.log('[AudioRecording] Audio attachment added to chatAttachments successfully.');
     } catch (error: any) {
@@ -3758,7 +3761,7 @@ useEffect(() => {
                                                 if (isAudioAttachment(attachment)) {
                                                   return (
                                                     <div key={key} className="w-full">
-                                                      <AudioPlayer src={attachment.url} name={attachment.name} />
+                                                      <AudioPlayer src={attachment.playbackUrl || attachment.url} downloadSrc={attachment.url} name={attachment.name} />
                                                     </div>
                                                   );
                                                 }
@@ -3983,7 +3986,8 @@ useEffect(() => {
                                     return (
                                       <div key={attachmentKey} className="space-y-1.5">
                                         <AudioPlayer
-                                          src={attachment.url}
+                                          src={attachment.playbackUrl || attachment.url}
+                                          downloadSrc={attachment.url}
                                           name={attachment.name}
                                           isOwnMessage={isOwnMessage}
                                         />
@@ -4031,7 +4035,7 @@ useEffect(() => {
                                     return (
                                       <div key={attachmentKey} className="relative group/video">
                                         <video
-                                          src={attachment.url}
+                                          src={attachment.playbackUrl || attachment.url}
                                           controls
                                           preload="metadata"
                                           className="max-h-64 w-full rounded-xl bg-black"
@@ -4290,7 +4294,7 @@ useEffect(() => {
                           isAudioAttachment(attachment) ? (
                             <div key={attachment.id} className="flex w-full items-center gap-2">
                               <div className="flex-1 min-w-0">
-                                <AudioPlayer src={attachment.url} name={attachment.name} />
+                                <AudioPlayer src={attachment.playbackUrl || attachment.url} downloadSrc={attachment.url} name={attachment.name} />
                               </div>
                               <button
                                 type="button"
