@@ -26,6 +26,7 @@ interface Draft {
   id?: string;
   name: string;
   isActive: boolean;
+  isDevelopment: boolean;
   memberIds: string[];
 }
 
@@ -55,8 +56,8 @@ export function InternalTicketQueuesContent() {
   // pedido do usuário). Retrato da abertura, não a seleção ao vivo, pra a
   // lista não reordenar embaixo do clique ao marcar/desmarcar.
   const [initialMemberIds, setInitialMemberIds] = useState<Set<string>>(new Set());
-  const openNew = () => { setMemberSearch(''); setInitialMemberIds(new Set()); setDraft({ name: '', isActive: true, memberIds: [] }); };
-  const openEdit = (q: QueueRow) => { setMemberSearch(''); setInitialMemberIds(new Set(q.memberIds)); setDraft({ id: q.id, name: q.name, isActive: q.isActive, memberIds: [...q.memberIds] }); };
+  const openNew = () => { setMemberSearch(''); setInitialMemberIds(new Set()); setDraft({ name: '', isActive: true, isDevelopment: false, memberIds: [] }); };
+  const openEdit = (q: QueueRow) => { setMemberSearch(''); setInitialMemberIds(new Set(q.memberIds)); setDraft({ id: q.id, name: q.name, isActive: q.isActive, isDevelopment: !!q.isDevelopment, memberIds: [...q.memberIds] }); };
 
   const post = async (body: any) => {
     const res = await fetch('/api/internal-ticket-queues', {
@@ -154,6 +155,7 @@ export function InternalTicketQueuesContent() {
                     {q.memberIds.length} membro{q.memberIds.length === 1 ? '' : 's'}
                     {typeof q.ticketCount === 'number' ? ` · ${q.ticketCount} ticket${q.ticketCount === 1 ? '' : 's'}` : ''}
                     {!q.isActive && ' · inativa'}
+                    {q.isDevelopment && ' · desenvolvimento (GUT)'}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -204,6 +206,13 @@ export function InternalTicketQueuesContent() {
               <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                 <input type="checkbox" checked={draft.isActive} onChange={e => setDraft(d => d ? { ...d, isActive: e.target.checked } : d)} />
                 Ativa
+              </label>
+              <label className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+                <input type="checkbox" className="mt-0.5" checked={draft.isDevelopment} onChange={e => setDraft(d => d ? { ...d, isDevelopment: e.target.checked } : d)} />
+                <span>
+                  Fila do desenvolvimento
+                  <span className="block text-[11px] text-[var(--text-tertiary)]">O tempo nesta fila conta na espera do GUT, e os tickets dela ganham posição na fila (ex.: “2º de 10 em 2 estrelas”).</span>
+                </span>
               </label>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">

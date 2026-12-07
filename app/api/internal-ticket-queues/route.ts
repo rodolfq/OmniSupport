@@ -23,6 +23,8 @@ function toQueue(r: any) {
     name: r.name,
     memberIds: r.member_ids || [],
     isActive: r.is_active,
+    // Fila "do desenvolvimento": conta na espera e na posição do GUT (2026-12-04).
+    isDevelopment: r.is_development === true,
     sortOrder: r.sort_order,
     statusIds: r.status_ids || [],
     ticketCount: r.ticket_count !== undefined ? Number(r.ticket_count) : undefined
@@ -65,6 +67,8 @@ export async function POST(request: Request) {
       const name = String(body.name || '').trim();
       if (!name) return NextResponse.json({ error: 'Informe o nome da fila.' }, { status: 400 });
       const isActive = body.isActive !== false;
+      // Ausente = mantém o que está gravado (o liga/desliga de "Ativa" não manda).
+      const isDevelopment = typeof body.isDevelopment === 'boolean' ? body.isDevelopment : null;
       // Só ids com formato de uuid — um valor qualquer derrubaria a consulta.
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const rawMembers: string[] = Array.isArray(body.memberIds) ? body.memberIds.filter((x: any) => typeof x === 'string' && UUID_RE.test(x)) : [];
@@ -87,26 +91,27 @@ export async function POST(request: Request) {
         if (!before) return NextResponse.json({ error: 'Fila não encontrada.' }, { status: 404 });
         const res = await query(
           `UPDATE public.internal_ticket_queues
-              SET name = $2, member_ids = $3::uuid[], is_active = $4, updated_at = now()
+              SET name = $2, member_ids = $3::uuid[], is_active = $4,
+                  is_development = COALESCE($5::boolean, is_development), updated_at = now()
             WHERE id = $1 RETURNING *`,
-          [body.id, name, members, isActive]
+          [body.id, name, members, isActive, isDevelopment]
         );
         await logAudit({
           entityType: 'internal_ticket_queue', entityId: body.id, action: 'update', actorId: actor.id, actorName: actor.name,
-          changes: { name: [before.name, name], members: [before.member_ids?.length || 0, members.length], isActive: [before.is_active, isActive] }
+          changes: { name: [before.name, name], members: [before.member_ids?.length || 0, members.length], isActive: [before.is_active, isActive], isDevelopment: [before.is_development, res.rows[0].is_development] }
         } as any);
         return NextResponse.json(toQueue(res.rows[0]));
       }
 
       const order = (await query('SELECT COALESCE(max(sort_order), 0) + 1 AS n FROM public.internal_ticket_queues')).rows[0].n;
       const res = await query(
-        `INSERT INTO public.internal_ticket_queues (name, member_ids, is_active, sort_order)
-         VALUES ($1, $2::uuid[], $3, $4) RETURNING *`,
-        [name, members, isActive, order]
+        `INSERT INTO public.internal_ticket_queues (name, member_ids, is_active, sort_order, is_development)
+         VALUES ($1, $2::uuid[], $3, $4, $5) RETURNING *`,
+        [name, members, isActive, order, isDevelopment === true]
       );
       await logAudit({
         entityType: 'internal_ticket_queue', entityId: res.rows[0].id, action: 'create', actorId: actor.id, actorName: actor.name,
-        changes: { name, members: members.length }
+        changes: { name, members: members.length, isDevelopment: isDevelopment === true }
       } as any);
       return NextResponse.json(toQueue(res.rows[0]));
     }

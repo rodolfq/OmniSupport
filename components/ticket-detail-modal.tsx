@@ -41,6 +41,7 @@ import { uploadAttachment } from '@/lib/attachment-upload';
 import { splitAttachmentsByBudget, MAX_ATTACHMENT_TOTAL_LABEL } from '@/lib/attachment-limits';
 import { createTicket } from '@/lib/tickets';
 import { NewEmployeeModal } from './new-employee-modal';
+import { GutPicker, GutDraft, gutDraftComplete } from './gut-panel';
 import { useQueryClient } from '@tanstack/react-query';
 
 // Valor-sentinela da opção "+ Criar novo funcionário" no Contato (modo criação).
@@ -353,6 +354,11 @@ export function TicketDetailModal({ ticket, onClose, initialDraft, creating = fa
   const internalQueues = ((internalQueuesQuery.data || []) as InternalTicketQueue[]).filter(q => q.isActive);
   const [itAssignee, setItAssignee] = useState('');
   const [itPriority, setItPriority] = useState(1);
+  // GUT do ticket interno criado daqui (2026-12-04). O servidor herda as
+  // estrelas do CHAMADO, então a obrigatoriedade segue a prioridade do chamado:
+  // quem tem a permissão do GUT preenche quando o chamado tem 1 estrela ou mais.
+  const [itGut, setItGut] = useState<GutDraft>({});
+  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE);
   // Criar o ticket interno já com título, descrição (texto e imagens) e
   // anexos do chamado (2026-11-23, pedido do usuário) — ligado por padrão,
   // aí só falta escolher fila e responsável.
@@ -759,16 +765,34 @@ const loadMessages = async () => {
      setItQueueId('');
      setItAssignee('');
      setItPriority(1);
+     setItGut({});
      // Painel reaberto = tentativa de criação NOVA, nunca reaproveita o id da
      // tentativa anterior (senão um 2º ticket legítimo, criado depois de o
      // 1º já ter sido salvo, seria descartado como "duplicata" pelo servidor).
      createITRequestIdRef.current = null;
    };
 
+   // Nível do chamado (1 = Baixa … 4 = Urgente), o que o ticket interno vai herdar.
+   const itInheritedLevel = Math.max(
+     ['Baixa', 'Média', 'Alta', 'Urgente'].indexOf(mainPriority || '') + 1,
+     ['Baixa', 'Média', 'Alta', 'Urgente'].indexOf(ticket?.priority || '') + 1,
+     1,
+   );
+   const itGutRequired = itInheritedLevel >= 2;
+
    const handleCreateInternalTicket = async () => {
       if (!currentUser || !ticket || !itTitle.trim() || isCreatingITRef.current) return;
       if (!itQueueId) {
         toast.error('Escolha a fila do ticket interno.');
+        return;
+      }
+      const gutPreenchido = Object.keys(itGut).length > 0;
+      if (gutPreenchido && !gutDraftComplete(itGut)) {
+        toast.error('Preencha as três notas do GUT ou nenhuma.');
+        return;
+      }
+      if (canManageGut && itGutRequired && !gutDraftComplete(itGut)) {
+        toast.error('Preencha o GUT: é obrigatório para ticket com 1 estrela ou mais.');
         return;
       }
       isCreatingITRef.current = true;
@@ -791,6 +815,7 @@ const loadMessages = async () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         creationRequestId: createITRequestIdRef.current,
+        gut: canManageGut && gutDraftComplete(itGut) ? itGut : null,
       };
       const saved = await InternalTicketService.saveWithDetails(newIT, ticket.id);
       const savedId = saved.id;
@@ -2639,6 +2664,16 @@ const loadMessages = async () => {
                                        </button>
                                      ))}
                                   </div>
+                               </div>
+                               <div className="flex flex-col gap-1.5">
+                                  <label className="text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">
+                                    GUT {canManageGut ? (itGutRequired ? '(obrigatório)' : '(opcional)') : ''}
+                                  </label>
+                                  {canManageGut ? (
+                                    <GutPicker value={itGut} onChange={setItGut} disabled={isCreatingIT} />
+                                  ) : (
+                                    <p className="text-xs text-[var(--text-tertiary)]">O suporte define o GUT depois. Até lá o ticket aparece como “sem GUT”.</p>
+                                  )}
                                </div>
                                <div className="flex justify-end gap-2">
                                   <button onClick={() => setShowCreatePanel(false)} disabled={isCreatingIT} className="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--surface-card)] disabled:opacity-50">Cancelar</button>

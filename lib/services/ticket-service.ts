@@ -223,19 +223,6 @@ export class InternalTicketService {
     return res.json();
   }
 
-  // Prioridade máxima na fila (2026-11-23). Só esse campo: o servidor confere
-  // a permissão internal:queue_priority e grava o registro no histórico.
-  static async setQueueTopPriority(internalTicketUuid: string, value: boolean): Promise<void> {
-    const res = await fetch('/api/internal-tickets', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', id: internalTicketUuid, fields: { queueTopPriority: value } })
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      throw new Error(body?.error || 'Erro ao alterar a prioridade máxima.');
-    }
-  }
 
   // "Replicar do chamado" (2026-11-23): sobrescreve título e descrição de UM
   // ticket interno já existente com os do chamado. Mesma action 'update' da

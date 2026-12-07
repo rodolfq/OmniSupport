@@ -12,6 +12,7 @@
     "test:db:reset": "node tests/db-reset.js && npx ts-node tests/fixtures/seed.ts",
     "pretest:e2e": "npm run test:db:reset",
     "test:e2e": "playwright test",
+    "test:unit": "playwright test -c playwright.unit.config.ts",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

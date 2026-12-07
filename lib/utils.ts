@@ -166,6 +166,18 @@ export function truncateNotificationText(value: string, max = NOTIFICATION_PREVI
   return { text: (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + '…', truncated: true };
 }
 
+/**
+ * "Nome do ticket (int-11227)" — título de e-mail e de aviso (2026-12-07,
+ * pedido do usuário: só o número não diz do que o ticket trata; o nome vem
+ * primeiro e o número fica no fim, para quem quiser buscar). Nome longo é
+ * cortado; sem nome, fica só o número.
+ */
+export function ticketHeadline(title: string | null | undefined, label: string, max = 90): string {
+  const name = stripNotificationHtml(title || '').replace(/\s+/g, ' ').trim();
+  if (!name) return label;
+  return `${truncateNotificationText(name, max).text} (${label})`;
+}
+
 export function stripNotificationHtml(value: string) {
   return value
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')

@@ -1,5 +1,6 @@
 "use client";
-import { sortQueueTopPriorityFirst, isQueueTopPriority, QueueTopPriorityBadge, QUEUE_TOP_PRIORITY_CARD_CLASS, QUEUE_TOP_PRIORITY_ROW_CLASS } from '@/lib/internal-queue-priority';
+import { GutRankBadge } from '@/components/gut-panel';
+import { PriorityStars } from '@/components/priority-stars';
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useEscapeToClose } from '@/hooks/use-escape-to-close';
@@ -43,6 +44,9 @@ interface InternalTicketItem extends InternalTicket {
   linkedTicketTitles?: string[];
   assigneeName?: string;
   assigneeAvatarThumbUrl?: string | null;
+  // Quem abriu o ticket (coluna "Criador" da tabela, 2026-12-07).
+  creatorName?: string | null;
+  creatorAvatarThumbUrl?: string | null;
   slaRemaining?: string | null;
   commentCount?: number;
 }
@@ -65,19 +69,9 @@ const priorityConfig = {
   4: { label: "Urgente", dotColor: "bg-[var(--text-danger)]", textColor: "text-[var(--text-danger)]", bars: 3 },
 };
 
+// Estrelas, como nos chamados (2026-12-07 — eram barrinhas de "sinal").
 function PriorityBars({ priority, size = "sm" }: { priority: number; size?: "sm" | "md" }) {
-  const cfg = priorityConfig[priority as keyof typeof priorityConfig] || priorityConfig[1];
-  const heights = size === "md" ? ["h-2.5", "h-3.5", "h-4.5"] : ["h-2", "h-3", "h-4"];
-  return (
-    <div className="flex items-end gap-[3px]" title={`Prioridade ${cfg.label}`}>
-      {[0, 1, 2].map(i => (
-        <div
-          key={i}
-          className={cn("w-[3px] rounded-full transition-colors", heights[i], i < cfg.bars ? cfg.dotColor : "bg-[var(--border-default)]")}
-        />
-      ))}
-    </div>
-  );
+  return <PriorityStars level={priority} size={size === "md" ? 14 : 12} />;
 }
 
 interface KanbanStatusMeta {
@@ -181,6 +175,9 @@ interface FiltrosSalvos {
   filterTeams: string[];
   filterAssignee: string;
   filterCreator: string;
+  // Só tickets sem GUT (2026-12-04): os antigos e os criados por quem não
+  // classifica — usam a nota provisória até o suporte definir o GUT.
+  filterNoGut: boolean;
   filterStatus: string;
   filterPriority: string;
   dateFrom: string;
@@ -205,6 +202,7 @@ const FILTROS_PADRAO: FiltrosSalvos = {
   filterTeams: [],
   filterAssignee: "",
   filterCreator: "",
+  filterNoGut: false,
   filterStatus: "",
   filterPriority: "",
   dateFrom: "",
@@ -233,6 +231,7 @@ function carregarFiltros(): FiltrosSalvos {
       filterTeams: Array.isArray(p.filterTeams) ? p.filterTeams.filter((t: any) => typeof t === 'string' && (t === 'none' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t))) : [],
       filterAssignee: typeof p.filterAssignee === 'string' ? p.filterAssignee : "",
       filterCreator: typeof p.filterCreator === 'string' ? p.filterCreator : "",
+      filterNoGut: p.filterNoGut === true,
       filterStatus: typeof p.filterStatus === 'string' ? p.filterStatus : "",
       filterPriority: typeof p.filterPriority === 'string' ? p.filterPriority : "",
       dateFrom: typeof p.dateFrom === 'string' ? p.dateFrom : "",
@@ -335,6 +334,7 @@ export function InternalTicketsView({
   const [filterTeams, setFilterTeams] = useState<string[]>(FILTROS_PADRAO.filterTeams);
   const [filterAssignee, setFilterAssignee] = useState(FILTROS_PADRAO.filterAssignee);
   const [filterCreator, setFilterCreator] = useState(FILTROS_PADRAO.filterCreator);
+  const [filterNoGut, setFilterNoGut] = useState(FILTROS_PADRAO.filterNoGut);
   const [filterStatus, setFilterStatus] = useState(FILTROS_PADRAO.filterStatus);
   const [filterPriority, setFilterPriority] = useState(FILTROS_PADRAO.filterPriority);
   const [dateFrom, setDateFrom] = useState(FILTROS_PADRAO.dateFrom);
@@ -388,6 +388,7 @@ export function InternalTicketsView({
     setFilterTeams([]);
     setFilterAssignee(salvos.filterAssignee);
     setFilterCreator(salvos.filterCreator);
+    setFilterNoGut(salvos.filterNoGut);
     setFilterStatus(salvos.filterStatus);
     setFilterPriority(salvos.filterPriority);
     setDateFrom(salvos.dateFrom);
@@ -397,7 +398,7 @@ export function InternalTicketsView({
     // Filtro avançado já aberto quando algum deles está valendo — senão a
     // lista volta recortada por um filtro invisível, que é o jeito mais rápido
     // de alguém achar que "sumiram tickets".
-    const temFiltroAvancado = !!salvos.filterAssignee || !!salvos.filterCreator
+    const temFiltroAvancado = !!salvos.filterAssignee || !!salvos.filterCreator || salvos.filterNoGut
       || !!salvos.filterStatus || !!salvos.filterPriority || !!salvos.dateFrom || !!salvos.dateTo
       || salvos.showClosed;
     if (temFiltroAvancado) setShowFilters(true);
@@ -408,7 +409,7 @@ export function InternalTicketsView({
     if (!hidratado) return; // não sobrescrever o salvo com os padrões antes de ler
     const atual: FiltrosSalvos = {
       // Busca digitada não é guardada (reseta ao sair da tela, 2026-11-24).
-      searchTerm: "", filterTeams, filterAssignee, filterCreator, filterStatus,
+      searchTerm: "", filterTeams, filterAssignee, filterCreator, filterNoGut, filterStatus,
       filterPriority, dateFrom, dateTo, showClosed, showClosedKanban: false, quickFilter, viewScope: "team"
     };
     try {
@@ -417,7 +418,7 @@ export function InternalTicketsView({
       // Sem espaço ou storage bloqueado: preferência de filtro não vale
       // interromper a tela.
     }
-  }, [hidratado, filterTeams, filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, showClosed, quickFilter]);
+  }, [hidratado, filterTeams, filterAssignee, filterCreator, filterNoGut, filterStatus, filterPriority, dateFrom, dateTo, showClosed, quickFilter]);
 
   // Trocar de fila (ou voltar à seleção de filas) também limpa a busca digitada.
   useEffect(() => {
@@ -547,6 +548,7 @@ export function InternalTicketsView({
       if (selectedQueue === 'none' && !canSeeAllQueues) qs.set('scope', 'team');
       if (filterAssignee) qs.set('assigneeId', filterAssignee);
       if (filterCreator) qs.set('creatorId', filterCreator);
+      if (filterNoGut) qs.set('noGut', '1');
       if (filterStatus) qs.set('status', filterStatus);
       if (filterPriority) qs.set('priority', filterPriority);
       if (dateFrom) qs.set('dateFrom', dateFrom);
@@ -577,7 +579,7 @@ export function InternalTicketsView({
         if (arr) arr.push(l.ticket_id); else linksByInternal.set(l.internal_ticket_id, [l.ticket_id]);
       }
 
-      setTickets(sortQueueTopPriorityFirst((internalData || []).map((it: any) => {
+      setTickets(((internalData || []).map((it: any) => {
         const linkedIds = linksByInternal.get(it.id) || [];
 
         // Calculate SLA remaining
@@ -619,6 +621,8 @@ export function InternalTicketsView({
           parentTicketIds: linkedIds,
           linkedTicketTitles: linkedIds.map((id: string) => ticketMap.get(id) || "Ticket removido").filter(Boolean),
           assigneeName: it.assignee_id ? assigneeMap.get(it.assignee_id)?.name || null : null,
+          creatorName: it.creator_id ? assigneeMap.get(it.creator_id)?.name || null : null,
+          creatorAvatarThumbUrl: it.creator_id ? assigneeMap.get(it.creator_id)?.avatarThumbUrl || null : null,
           assigneeAvatarThumbUrl: it.assignee_id ? assigneeMap.get(it.assignee_id)?.avatarThumbUrl || null : null,
           slaRemaining,
           status: it.status || "Novo",
@@ -631,7 +635,8 @@ export function InternalTicketsView({
           resolvedAt: it.resolved_at ?? null,
           qaRejected: !!it.qa_rejected,
           lateDelivery: !!it.late_delivery,
-          queueTopPriority: !!it.queue_top_priority,
+          // Ranking GUT (2026-12-04) — a ordem já vem do servidor.
+          gutRanking: it.gut_ranking ?? null,
         };
       })));
     } catch (error) {
@@ -644,7 +649,7 @@ export function InternalTicketsView({
     // controle muda de estado mas a lista não recarrega, e o filtro parece
     // simplesmente não funcionar. filterStatus já estava faltando antes —
     // trocar o status no filtro avançado também não surtia efeito.
-  }, [currentUser, debouncedSearch, selectedQueue, canSeeAllQueues, filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed]);
+  }, [currentUser, debouncedSearch, selectedQueue, canSeeAllQueues, filterAssignee, filterCreator, filterNoGut, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed]);
 
   useEffect(() => {
     if (!hidratado) return; // espera a restauração dos filtros salvos
@@ -790,6 +795,7 @@ export function InternalTicketsView({
     setFilterTeams([]);
     setFilterAssignee("");
     setFilterCreator("");
+    setFilterNoGut(false);
     setFilterStatus("");
     setFilterPriority("");
     setDateFrom("");
@@ -803,12 +809,12 @@ export function InternalTicketsView({
   // "Filtros". Filtro salvo que não se anuncia é filtro que some da vista:
   // com a barra fechada, a lista volta recortada sem nada explicando por quê.
   const filtrosAtivos = useMemo(() => (
-    (filterAssignee ? 1 : 0) + (filterCreator ? 1 : 0) + (filterStatus ? 1 : 0)
+    (filterAssignee ? 1 : 0) + (filterCreator ? 1 : 0) + (filterNoGut ? 1 : 0) + (filterStatus ? 1 : 0)
     + (filterPriority ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0)
     // Conta só quando difere do padrão da visão — senão o Kanban, que nasce
     // com encerrados ligados, abriria sempre anunciando um filtro "ativo".
     + (effectiveShowClosed !== (isKanban ? FILTROS_PADRAO.showClosedKanban : FILTROS_PADRAO.showClosed) ? 1 : 0)
-  ), [filterAssignee, filterCreator, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed, isKanban]);
+  ), [filterAssignee, filterCreator, filterNoGut, filterStatus, filterPriority, dateFrom, dateTo, effectiveShowClosed, isKanban]);
 
   // Aplicado sobre o que já veio do servidor — os filtros avançados (equipe,
   // responsável, status, prioridade, data) já filtraram lá; os chips rápidos
@@ -847,6 +853,7 @@ export function InternalTicketsView({
     { key: 'titulo', label: 'Título' },
     { key: 'fila', label: 'Fila' },
     { key: 'responsavel', label: 'Responsável' },
+    { key: 'criador', label: 'Criador' },
     { key: 'status', label: 'Status' },
     { key: 'prioridade', label: 'Prioridade' },
     { key: 'vencimento', label: 'Vencimento' },
@@ -858,6 +865,7 @@ export function InternalTicketsView({
     titulo: it.title,
     fila: it.internalQueueId ? internalQueueLabel(it.internalQueueId, allInternalQueues) : 'Sem fila',
     responsavel: it.assigneeName || 'Sem responsável',
+    criador: it.creatorName || '-',
     status: it.status || 'Novo',
     prioridade: priorityConfig[(it.priority || 1) as keyof typeof priorityConfig]?.label || 'Baixa',
     vencimento: it.slaRemaining || '',
@@ -871,6 +879,7 @@ export function InternalTicketsView({
     if (filterStatus) parts.push(`Status: ${filterStatus}`);
     if (filterPriority) parts.push(`Prioridade: ${priorityConfig[Number(filterPriority) as keyof typeof priorityConfig]?.label || filterPriority}`);
     if (filterAssignee) parts.push(`Responsável: ${analysts.find(a => a.id === filterAssignee)?.name || filterAssignee}`);
+    if (filterNoGut) parts.push('Só sem GUT');
     if (filterCreator) parts.push(`Criado por: ${analysts.find(a => a.id === filterCreator)?.name || filterCreator}`);
     if (dateFrom || dateTo) parts.push(`Período: ${dateFrom || '…'} a ${dateTo || '…'}`);
     if (effectiveShowClosed) parts.push('Incluindo concluídos');
@@ -1066,6 +1075,12 @@ const openEditModal = (ticket: InternalTicketItem) => {
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </StyledSelect>
+
+                {/* Sem GUT (2026-12-04): tickets que ainda usam a nota provisória. */}
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--border-default)] text-sm font-medium bg-[var(--surface-card)] text-[var(--text-secondary)]">
+                  <input type="checkbox" checked={filterNoGut} onChange={(e) => setFilterNoGut(e.target.checked)} />
+                  Só sem GUT
+                </label>
 
 <StyledSelect
                    value={filterPriority}
@@ -1372,7 +1387,7 @@ function TicketCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -2 }}
-      className={cn("relative bg-[var(--surface-card)] rounded-2xl border border-[var(--border-default)] pl-5 pr-5 py-5 hover:shadow-lg hover:border-[var(--text-warning-strong)]/40 transition-all group cursor-pointer overflow-hidden", isQueueTopPriority(ticket) && QUEUE_TOP_PRIORITY_CARD_CLASS)}
+      className={cn("relative bg-[var(--surface-card)] rounded-2xl border border-[var(--border-default)] pl-5 pr-5 py-5 hover:shadow-lg hover:border-[var(--text-warning-strong)]/40 transition-all group cursor-pointer overflow-hidden")}
       onClick={onEdit}
     >
       <NotificationCountBadge count={unreadCount} />
@@ -1382,7 +1397,7 @@ function TicketCard({
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold text-[var(--text-warning)] uppercase">{ticket.id?.startsWith("int-") ? ticket.id : `#${ticket.internalTicketNumber?.toString().padStart(4, "0")}`}</span>
           <PriorityBars priority={ticket.priority || 1} />
-          {isQueueTopPriority(ticket) && <QueueTopPriorityBadge compact />}
+          <GutRankBadge info={ticket.gutRanking} compact />
         </div>
         <button
           onClick={(e) => {
@@ -1502,7 +1517,9 @@ function TicketTable({
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Status</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Fila</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Prioridade</th>
+            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap" title="Posição na fila do desenvolvimento (dentro da mesma estrela) e nota GUT">GUT / Posição</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Responsável</th>
+            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Criador</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">SLA</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Entrega real do desenvolvimento</th>
             <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">QA</th>
@@ -1517,7 +1534,7 @@ function TicketTable({
             const isSelected = !!selectedIds?.includes(it.uuid!);
             const scopedAssignableUsers = getAssignableUsersForTeam ? getAssignableUsersForTeam(it.groupKey) : assignableUsers;
             return (
-              <tr key={it.id} className={cn("hover:bg-[var(--surface-card)]/50 transition-colors cursor-pointer group", isQueueTopPriority(it) && QUEUE_TOP_PRIORITY_ROW_CLASS, isSelected && "bg-[var(--accent)]/5")} onClick={() => onEdit(it)}>
+              <tr key={it.id} className={cn("hover:bg-[var(--surface-card)]/50 transition-colors cursor-pointer group", isSelected && "bg-[var(--accent)]/5")} onClick={() => onEdit(it)}>
                 {onToggleSelect && (
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <button onClick={() => onToggleSelect(it.uuid!)} className="flex items-center justify-center">
@@ -1534,7 +1551,6 @@ function TicketTable({
                 <td className="px-4 py-3 text-sm font-bold text-[var(--text-primary)] group-hover:text-[var(--text-warning)] transition-colors max-w-xs truncate">
                   <div className="flex items-center gap-1.5">
                     <UnreadDot show={!!unreadByTicket[it.uuid || '']} />
-                    {isQueueTopPriority(it) && <QueueTopPriorityBadge compact />}
                     <span className="truncate">{it.title}</span>
                   </div>
                 </td>
@@ -1553,6 +1569,7 @@ function TicketTable({
                   </span>
                 </td>
                 <td className="px-4 py-3"><PriorityBars priority={it.priority || 1} /></td>
+                <td className="px-4 py-3">{it.gutRanking && (it.gutRanking.inRanking || it.gutRanking.gutScore !== null) ? <GutRankBadge info={it.gutRanking} /> :<span className="text-[10px] text-[var(--text-tertiary)]">-</span>}</td>
                 <td className="px-4 py-3">
                   {/* Mesma troca inline da visão em cards — a tabela é a visão
                       padrão da tela, então era justamente onde mais faltava. */}
@@ -1570,6 +1587,16 @@ function TicketTable({
                       <Avatar name={it.assigneeName} avatarThumbUrl={it.assigneeAvatarThumbUrl} size={20} />
                       <span className="text-sm text-[var(--text-secondary)] truncate max-w-[120px]">{it.assigneeName || "Não atribuído"}</span>
                     </div>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  {it.creatorName ? (
+                    <div className="flex items-center gap-2" title={`Aberto por ${it.creatorName}`}>
+                      <Avatar name={it.creatorName} avatarThumbUrl={it.creatorAvatarThumbUrl} size={20} />
+                      <span className="text-sm text-[var(--text-secondary)] truncate max-w-[120px]">{it.creatorName}</span>
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-[var(--text-tertiary)]">-</span>
                   )}
                 </td>
                 <td className={cn("px-4 py-3 text-[10px] font-bold whitespace-nowrap",
@@ -1736,8 +1763,7 @@ function KanbanCard({ ticket, onEdit, dragging = false, assignableUsers = [], ge
       onClick={() => !dragging && onEdit(ticket)}
       className={cn(
         "relative bg-[var(--surface-card)] rounded-xl p-3.5 border border-[var(--border-default)] transition-all group",
-        dragging ? "shadow-2xl rotate-2 cursor-grabbing" : "hover:shadow-md hover:border-[var(--text-warning-strong)]/40 cursor-grab active:cursor-grabbing",
-        isQueueTopPriority(ticket) && QUEUE_TOP_PRIORITY_CARD_CLASS
+        dragging ? "shadow-2xl rotate-2 cursor-grabbing" : "hover:shadow-md hover:border-[var(--text-warning-strong)]/40 cursor-grab active:cursor-grabbing"
       )}
     >
       <NotificationCountBadge count={unreadCount} />
@@ -1746,7 +1772,7 @@ function KanbanCard({ ticket, onEdit, dragging = false, assignableUsers = [], ge
           {ticket.id?.startsWith("int-") ? ticket.id : `#${ticket.internalTicketNumber?.toString().padStart(4, "0")}`}
         </span>
         <div className="flex items-center gap-1.5">
-          {isQueueTopPriority(ticket) && <QueueTopPriorityBadge compact />}
+          <GutRankBadge info={ticket.gutRanking} compact />
           <PriorityBars priority={ticket.priority || 1} />
         </div>
       </div>

@@ -163,8 +163,14 @@ export enum Permission {
   // Backfill: quem tinha settings:system_internal ou settings:system.
   INTERNAL_QUEUES_MANAGE = 'internal:queues_manage',
   // Marcar/desmarcar "Prioridade máxima na fila" no ticket interno
-  // (2026-11-23). Backfill: quem tinha internal:queues_manage.
+  // (2026-11-23). SEM USO desde 2026-12-04: a matriz GUT substituiu a marcação
+  // (decisão do usuário). Fica no enum só para não invalidar perfis que a têm.
   INTERNAL_QUEUE_PRIORITY = 'internal:queue_priority',
+  // Definir, alterar e remover a matriz GUT (Gravidade × Urgência × Tendência)
+  // do ticket interno (2026-12-04). Decisão do usuário: só os perfis Suporte e
+  // Supervisão da equipe Suporte (backfill em migrations/internal_ticket_gut.sql).
+  // Checada no servidor em toda escrita de GUT (action=set-gut e criação).
+  INTERNAL_GUT_MANAGE = 'internal:gut_manage',
   // Criar, renomear, recolorir, excluir e reordenar STATUS de ticket interno
   // (Configurações > Geral > Ticket interno > Gestão de Status), 2026-11-30.
   // Antes a tela liberava isso só para o PAPEL Administrador, ignorando o
@@ -202,6 +208,10 @@ export interface StatusConfig {
   // Só tem efeito em sub-status (parentStatusId preenchido) — marcado, chamado
   // nesse sub-status nunca conta como SLA vencido (Dashboard, chip "Atrasadas").
   slaExempt?: boolean;
+  // Só ticket interno (2026-12-04): como o status trata o relógio da espera no
+  // desenvolvimento (GUT). null = conta; 'pause' = para o relógio e o ticket
+  // continua na fila; 'exclude' = para o relógio e sai da fila. Sub-status herda do pai.
+  devWaitMode?: 'pause' | 'exclude' | null;
 }
 
 export interface RolePermission {
@@ -461,7 +471,8 @@ export enum TicketPriority {
 
 export interface InternalTicket {
   subStatus?: string | null;      // sub-status do status principal (ex.: Resolvido > Aguardando Publicação)
-  queueTopPriority?: boolean;     // Prioridade máxima na fila (topo e destaque na fila; lib/internal-queue-priority.tsx)
+  gut?: import('@/lib/gut').GutScores | null;               // Matriz GUT (G, U, T de 1 a 5), 2026-12-04
+  gutRanking?: import('@/lib/gut').GutRankingInfo | null;   // posição/pontuação calculadas pelo servidor (listas)
   resolvedAt?: string | null;     // Entrega Real: primeira vez que virou Resolvido
   qaRejected?: boolean;           // Reprovação de QA (manual, sem pontuação)
   lateDelivery?: boolean;         // Atraso na entrega: resolvido depois do prazo
@@ -1482,6 +1493,9 @@ export interface InternalTicketQueue {
   memberIds: string[];
   isActive: boolean;
   sortOrder: number;
+  // Fila do desenvolvimento: a espera dela conta no bônus do GUT e os tickets
+  // dela entram na posição da fila (2026-12-04).
+  isDevelopment?: boolean;
   // Status que a fila usa (config_statuses, escopo internal_ticket), na ordem
   // da fila — topo e sub-status. Vazio = usa todos (2026-11-24).
   statusIds?: string[];

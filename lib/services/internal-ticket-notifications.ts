@@ -3,6 +3,7 @@ import { EmailService } from './email-service';
 import { wrapEmailHtml, ticketRefBlock } from '../email-templates';
 import { notifyUser } from './push-service';
 import { htmlLinksToText } from '../rich-link';
+import { ticketHeadline } from '../utils';
 import { loadEmailPrefs } from './email-notification-prefs-service';
 import { isEmailPrefOn, CATEGORY_PREF, type EmailPrefKey, type InternalChangeCategory } from '../email-notification-prefs';
 
@@ -130,11 +131,15 @@ export async function notifyInternalTicketChange(params: {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
   const link = baseUrl ? `${baseUrl}/internal-tickets/${t.internal_ticket_number}` : null;
 
+  // Assunto com o NOME do ticket na frente e o número no fim (2026-12-07,
+  // pedido do usuário: "int-11227" sozinho não diz do que se trata). Sem o
+  // "— SSX Desk" no fim para sobrar espaço para o nome na caixa de entrada.
+  const headline = ticketHeadline(t.title, label);
   const subject = kind === 'note'
-    ? `Nova nota no ticket interno ${label} — SSX Desk`
+    ? `Nova nota: ${headline}`
     : kind === 'created'
-      ? `Ticket interno ${label} atribuído a você — SSX Desk`
-      : `Ticket interno ${label} atualizado — SSX Desk`;
+      ? `Atribuído a você: ${headline}`
+      : `Atualizado: ${headline}`;
   const intro = kind === 'note'
     ? `<strong>${quem}</strong> adicionou uma nota ao ticket interno:`
     : kind === 'created'
@@ -153,7 +158,7 @@ export async function notifyInternalTicketChange(params: {
   const html = wrapEmailHtml({ bodyHtml, ctaUrl: link, ctaLabel: 'Abrir ticket interno' });
 
   // Aviso de MENÇÃO: mesmo conteúdo, com assunto e abertura próprios.
-  const mentionSubject = `${actorName || 'Alguém'} mencionou você no ticket interno ${label} — SSX Desk`;
+  const mentionSubject = `${actorName || 'Alguém'} mencionou você: ${headline}`;
   const mentionHtml = wrapEmailHtml({
     bodyHtml: `
       <p style="margin:0 0 10px;"><strong>${quem}</strong> mencionou você numa nota do ticket interno. Você passa a receber as atualizações dele por e-mail até ele ser concluído.</p>
@@ -177,8 +182,8 @@ export async function notifyInternalTicketChange(params: {
   // Push imediato só para quem foi marcado (o resto já recebe pelo sino).
   // Vale para todo marcado: a preferência desta tela é só de e-mail.
   await Promise.all(mentionedAll.map(id => notifyUser(id, {
-    title: `${actorName || 'Alguém'} mencionou você em ${label}`,
-    body: t.title || 'Ticket interno',
+    title: `${actorName || 'Alguém'} mencionou você`,
+    body: headline,
     url: `/internal-tickets/${t.internal_ticket_number}`,
     tag: `internal_ticket_mention:${t.id}`
   }).catch(() => {})));

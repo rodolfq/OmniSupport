@@ -2,6 +2,8 @@
 // Só regra e conta, sem banco: a leitura da configuração e os números vêm de
 // lib/services/ticket-points-service.ts e lib/services/ticket-metrics-service.ts.
 
+import { DEFAULT_GUT_CONFIG, GutConfig } from '@/lib/gut';
+
 export interface TicketMetas {
   slaPct: number;                      // % dos chamados dentro do SLA (≥)
   primeiraRespostaMin: number;         // tempo de resposta ao cliente, em minutos (≤) — toda mensagem do cliente, não só a 1ª
@@ -41,6 +43,10 @@ export interface TicketConfigValues {
   regras: TicketRegras;
   pontos: TicketPontos;
   interno: TicketInternoRegra;
+  // Matriz GUT do ticket interno (2026-12-04): carência, fator e teto do bônus
+  // de espera, nota provisória de quem não tem GUT e faixas de sugestão de
+  // estrelas. Mesma permissão da regra de 2 dias (internal:rules_config).
+  gut: GutConfig;
 }
 
 export const DEFAULT_TICKET_CONFIG: TicketConfigValues = {
@@ -51,6 +57,7 @@ export const DEFAULT_TICKET_CONFIG: TicketConfigValues = {
   regras: { backlogHorasUteis: 48, amostraMinima: 10 },
   pontos: { slaCumprido: 10, slaDescumprido: -15, primeiraRespostaNoPrazo: 5, primeiraRespostaForaPrazo: -5, resolvidoPrimeiroContato: 10, backlog: -2, reabertura: -10 },
   interno: { estrelasMinimas: 2, diasUteis: 2, diasSemInteracao: 2 },
+  gut: { ...DEFAULT_GUT_CONFIG },
 };
 
 // Campos da configuração, na ordem da tela. A chave "grupo.campo" é usada no histórico.
@@ -71,6 +78,13 @@ export const TICKET_CONFIG_FIELDS: { grupo: keyof TicketConfigValues; campo: str
   { grupo: 'pontos', campo: 'reabertura', label: 'Reaberto (por reabertura)', tipo: 'ponto', referencia: 'Por reabertura de chamado já concluído.' },
   { grupo: 'interno', campo: 'estrelasMinimas', label: 'Prioridade mínima para a regra de 2 dias (1 Baixa a 4 Urgente)', tipo: 'regra', referencia: 'Ticket com prioridade a partir deste nível entra na regra (na tela: Baixa = 0 estrelas, Média = 1, Alta = 2, Urgente = 3). Padrão: 2 (Média).' },
   { grupo: 'interno', campo: 'diasUteis', label: 'Dias úteis até ser marcado Resolvido', tipo: 'regra', referencia: 'Dias úteis sem Resolvido antes de sinalizar o ticket. Padrão: 2 dias (horário comercial, 8h às 18h).' },
+  { grupo: 'gut', campo: 'carenciaDias', label: 'GUT: carência (dias úteis sem bônus)', tipo: 'regra', referencia: 'Enquanto o ticket está há até este número de dias úteis no desenvolvimento, a espera não soma pontos. Padrão: 5.' },
+  { grupo: 'gut', campo: 'fatorPorDia', label: 'GUT: pontos por dia útil depois da carência', tipo: 'regra', referencia: 'Quanto a espera soma por dia útil depois da carência. Padrão: 1.' },
+  { grupo: 'gut', campo: 'tetoBonus', label: 'GUT: teto do bônus de espera', tipo: 'regra', referencia: 'Máximo que a espera pode somar. Impede que a idade sozinha passe um ticket trivial à frente de uma emergência. Padrão: 75.' },
+  { grupo: 'gut', campo: 'notaProvisoria', label: 'GUT: nota provisória de ticket sem GUT', tipo: 'regra', referencia: 'Nota usada na fila para ticket ainda sem GUT (marcado como "sem GUT"). Padrão: 27 (3 × 3 × 3).' },
+  { grupo: 'gut', campo: 'faixa3Estrelas', label: 'GUT: sugere 3 estrelas a partir de', tipo: 'regra', referencia: 'Só sugestão na tela; a estrela nunca muda sozinha. Padrão: 64.' },
+  { grupo: 'gut', campo: 'faixa2Estrelas', label: 'GUT: sugere 2 estrelas a partir de', tipo: 'regra', referencia: 'Padrão: 27.' },
+  { grupo: 'gut', campo: 'faixa1Estrela', label: 'GUT: sugere 1 estrela a partir de', tipo: 'regra', referencia: 'Abaixo deste valor, sugere 0 estrelas. Padrão: 8.' },
   { grupo: 'interno', campo: 'diasSemInteracao', label: 'Dias úteis sem interação inicial', tipo: 'regra', referencia: 'Dias úteis sem nenhuma mensagem no ticket antes de alertar o responsável e sinalizar no Dashboard. Padrão: 2 dias (horário comercial, 8h às 18h). Vale para qualquer prioridade.' },
 ];
 
@@ -86,7 +100,7 @@ function numeroOu(v: unknown, padrao: number): number {
 export function normalizeTicketConfig(raw: unknown): TicketConfigValues {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, Record<string, unknown>>;
   const out = {} as TicketConfigValues;
-  for (const grupo of ['metas', 'regras', 'pontos', 'interno'] as const) {
+  for (const grupo of ['metas', 'regras', 'pontos', 'interno', 'gut'] as const) {
     const padroes = DEFAULT_TICKET_CONFIG[grupo] as unknown as Record<string, number>;
     const atual = (src[grupo] ?? {}) as Record<string, unknown>;
     const linha: Record<string, number> = {};
@@ -115,9 +129,21 @@ export function validateTicketConfigInput(input: unknown): { ok: true; value: Ti
     if ((f.campo === 'diasUteis' || f.campo === 'diasSemInteracao') && (!Number.isInteger(n) || n < 0)) {
       return { ok: false, error: `"${f.label}" precisa ser um número inteiro, sem negativo.` };
     }
+    if (f.grupo === 'gut') {
+      if (n < 0) return { ok: false, error: `"${f.label}" não pode ser negativo.` };
+      if (f.campo === 'carenciaDias' && !Number.isInteger(n)) return { ok: false, error: `"${f.label}" precisa ser um número inteiro.` };
+      if ((f.campo === 'notaProvisoria' || f.campo.startsWith('faixa')) && (!Number.isInteger(n) || n < 1 || n > 125)) {
+        return { ok: false, error: `"${f.label}" precisa ser um número inteiro de 1 a 125.` };
+      }
+    }
     if (f.campo === 'primeiraRespostaMin' || f.campo === 'backlogMax' || f.campo === 'backlogHorasUteis' || f.campo === 'amostraMinima') {
       if (n < 0) return { ok: false, error: `"${f.label}" não pode ser negativo.` };
     }
+  }
+  const gut = (src.gut ?? {}) as Record<string, unknown>;
+  const f3 = Number(gut.faixa3Estrelas), f2 = Number(gut.faixa2Estrelas), f1 = Number(gut.faixa1Estrela);
+  if (!(f3 > f2 && f2 > f1)) {
+    return { ok: false, error: 'As faixas de sugestão do GUT precisam ser decrescentes: 3 estrelas > 2 estrelas > 1 estrela.' };
   }
   return { ok: true, value: normalizeTicketConfig(input) };
 }

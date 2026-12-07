@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyJWT } from '@/lib/jwt';
 import { isClosedTicketStatus } from '@/lib/ticket-status';
+import { ticketHeadline } from '@/lib/utils';
 
 function isCompanyUser(role?: string | null) {
   return role === 'Cliente' || role === 'Funcionário';
@@ -38,7 +39,12 @@ export async function GET(request: NextRequest) {
       : new Date(Date.now() - 30_000).toISOString();
 
     const userResult = await query(
-      'SELECT id, name, role, company_id, phone, view_all_company_tickets, internal_team_ids FROM public.profiles WHERE id = $1',
+      // now() junto: é a hora DO BANCO em que esta checagem começou, devolvida
+      // como checkedAt para o cliente usar como próximo "since". Antes o cliente
+      // usava a hora do próprio computador — com relógio atrasado em relação ao
+      // banco (151 s no caso real de 2026-12-07), o mesmo evento voltava a cada
+      // 3 s até o atraso passar, e cada volta recarregava as listas da tela.
+      'SELECT id, name, role, company_id, phone, view_all_company_tickets, internal_team_ids, now() AS checked_at FROM public.profiles WHERE id = $1',
       [decoded.id]
     );
 
@@ -166,7 +172,7 @@ export async function GET(request: NextRequest) {
     ticketMessages.rows.forEach((message) => {
       events.push({
         sourceId: `ticket_message:${message.id}`,
-        title: `Atualização no chamado ${ticketNumberLabel(message.public_ticket_number, message.ticket_id)}`,
+        title: `Atualização: ${ticketHeadline(message.title, ticketNumberLabel(message.public_ticket_number, message.ticket_id))}`,
         message: message.content || message.title,
         type: 'ticket_update',
         targetId: message.ticket_id,
@@ -202,14 +208,17 @@ export async function GET(request: NextRequest) {
       if (!closed && !becameMine) return;
 
       const type = closed ? 'ticket_closed' : 'ticket_assigned';
+      // Nome do chamado no título, número no fim (2026-12-07, pedido do
+      // usuário) — o texto do aviso fica só com o número, para não repetir o nome.
+      const numberLabel = ticketNumberLabel(ticket.public_ticket_number, ticket.id);
       const title = closed
-        ? `Chamado encerrado ${ticketNumberLabel(ticket.public_ticket_number, ticket.id)}`
-        : `Chamado atribuído ${ticketNumberLabel(ticket.public_ticket_number, ticket.id)}`;
+        ? `Chamado encerrado: ${ticketHeadline(ticket.title, numberLabel)}`
+        : `Chamado atribuído: ${ticketHeadline(ticket.title, numberLabel)}`;
 
       events.push({
         sourceId: `${type}:${ticket.id}:${new Date(ticket.updated_at).getTime()}`,
         title,
-        message: ticket.title,
+        message: `Chamado ${numberLabel}`,
         type,
         targetId: ticket.id,
         createdAt: ticket.updated_at
@@ -238,8 +247,8 @@ export async function GET(request: NextRequest) {
       newTickets.rows.forEach((ticket) => {
         events.push({
           sourceId: `ticket_new:${ticket.id}`,
-          title: `Novo chamado ${ticketNumberLabel(ticket.public_ticket_number, ticket.id)}`,
-          message: ticket.title,
+          title: `Novo chamado: ${ticketHeadline(ticket.title, ticketNumberLabel(ticket.public_ticket_number, ticket.id))}`,
+          message: `Chamado ${ticketNumberLabel(ticket.public_ticket_number, ticket.id)}`,
           type: 'ticket_new',
           targetId: ticket.id,
           createdAt: ticket.created_at
@@ -251,7 +260,7 @@ export async function GET(request: NextRequest) {
       // tela, então nem vale a pena consultar pra eles.
       const internalMessages = await query(
         `SELECT m.id, m.internal_ticket_id, m.content, m.type AS msg_type, m.created_at,
-                it.internal_ticket_number
+                it.internal_ticket_number, it.title AS ticket_title
          FROM public.internal_ticket_messages m
          JOIN public.internal_tickets it ON it.id = m.internal_ticket_id
          WHERE m.created_at > $1
@@ -274,7 +283,12 @@ export async function GET(request: NextRequest) {
         const mentionedMe = !isStatusEvent && String(message.content || '').includes(`data-id="${user.id}"`);
         events.push({
           sourceId: `internal_ticket_${isStatusEvent ? 'status' : 'message'}:${message.id}`,
-          title: isStatusEvent ? `${label} atualizado` : mentionedMe ? `Você foi mencionado em ${label}` : `Nova nota em ${label}`,
+          // Nome do ticket no título, número no fim (2026-12-07, pedido do usuário).
+          title: isStatusEvent
+            ? `Atualizado: ${ticketHeadline(message.ticket_title, label)}`
+            : mentionedMe
+              ? `Você foi mencionado: ${ticketHeadline(message.ticket_title, label)}`
+              : `Nova nota: ${ticketHeadline(message.ticket_title, label)}`,
           message: message.content,
           type: isStatusEvent ? 'internal_ticket_status' : 'internal_ticket_message',
           targetId: message.internal_ticket_id,
@@ -386,7 +400,10 @@ export async function GET(request: NextRequest) {
 
     events.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-    return NextResponse.json({ notifications: events.slice(-100) });
+    return NextResponse.json({
+      notifications: events.slice(-100),
+      checkedAt: new Date(user.checked_at).toISOString(),
+    });
   } catch (error) {
     console.error('Erro ao verificar notificações:', error);
     return NextResponse.json({ error: 'Erro ao verificar notificações.' }, { status: 500 });

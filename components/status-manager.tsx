@@ -142,6 +142,16 @@ export function StatusManager({ allowedScopes }: StatusManagerProps = {}) {
     }
   };
 
+  const handleChangeDevWaitMode = async (status: StatusConfig, mode: StatusConfig['devWaitMode']) => {
+    if (!isAdmin) return;
+    try {
+      const updated = await ConfigService.saveStatus({ ...status, scope, devWaitMode: mode ?? null });
+      setStatuses(prev => prev.map(s => s.id === status.id ? updated : s));
+    } catch {
+      toast.error('Erro ao atualizar status.');
+    }
+  };
+
   const handleToggleClosed = async (status: StatusConfig) => {
     if (!isAdmin || status.label === 'Concluído') return;
     try {
@@ -351,6 +361,8 @@ export function StatusManager({ allowedScopes }: StatusManagerProps = {}) {
                   showSlaExempt={scope === 'ticket'}
                   onToggleExpanded={() => toggleExpanded(status.id)}
                   onToggleClosed={() => handleToggleClosed(status)}
+                  showDevWaitMode={scope === 'internal_ticket'}
+                  onChangeDevWaitMode={(mode) => handleChangeDevWaitMode(status, mode)}
                   onToggleChildSlaExempt={handleToggleSlaExempt}
                   onDelete={() => handleDelete(status)}
                   onDeleteChild={(child) => handleDelete(child)}
@@ -402,7 +414,7 @@ export function StatusManager({ allowedScopes }: StatusManagerProps = {}) {
 }
 
 function StatusRow({
-  status, color, isAdmin, children, expanded, showSlaExempt, onToggleExpanded, onToggleClosed, onToggleChildSlaExempt, onDelete, onDeleteChild, onRename,
+  status, color, isAdmin, children, expanded, showSlaExempt, onToggleExpanded, onToggleClosed, showDevWaitMode, onChangeDevWaitMode, onToggleChildSlaExempt, onDelete, onDeleteChild, onRename,
   addingSub, onStartAddSub, newSubLabel, onChangeSubLabel, onConfirmAddSub, onCancelAddSub,
 }: {
   status: StatusConfig;
@@ -415,6 +427,9 @@ function StatusRow({
   showSlaExempt: boolean;
   onToggleExpanded: () => void;
   onToggleClosed: () => void;
+  // Ticket interno: como o status trata a espera do GUT (2026-12-04).
+  showDevWaitMode: boolean;
+  onChangeDevWaitMode: (mode: StatusConfig['devWaitMode']) => void;
   onToggleChildSlaExempt: (child: StatusConfig) => void;
   onDelete: () => void;
   onDeleteChild: (child: StatusConfig) => void;
@@ -483,6 +498,22 @@ function StatusRow({
             />
             Finaliza
           </label>
+
+          {showDevWaitMode && !status.isClosed && (
+            <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--text-secondary)]" title="Como este status (e os sub-status dele) trata o relógio da espera no desenvolvimento, usado no bônus do GUT.">
+              Espera GUT
+              <select
+                value={status.devWaitMode ?? ''}
+                disabled={!isAdmin}
+                onChange={(e) => onChangeDevWaitMode((e.target.value || null) as StatusConfig['devWaitMode'])}
+                className="rounded-md border border-[var(--border-default)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal disabled:opacity-50"
+              >
+                <option value="">Conta</option>
+                <option value="pause">Pausa</option>
+                <option value="exclude">Pausa e sai da fila</option>
+              </select>
+            </label>
+          )}
 
           {isAdmin && (
             <button

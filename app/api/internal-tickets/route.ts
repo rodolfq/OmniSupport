@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, pool } from '@/lib/db';
 import { verifyJWT } from '@/lib/jwt';
 import { computeInternalTicketSla } from '@/lib/sla';
 import { persistAttachments, externalizeInlineImages } from '@/lib/services/attachment-storage';
@@ -14,6 +14,8 @@ import { formatChangeMessage, FieldChange } from '@/lib/ticket-diff';
 import { loadQueueStatusRule, statusErrorForRule, initialStatusForRule } from '@/lib/services/internal-queue-status-rules';
 import { changedCategories, CHANGE_COMPARE_COLUMNS } from '@/lib/services/email-notification-prefs-service';
 import { unaccentCol, likeTerm } from '@/lib/sql-unaccent';
+import { parseGutInput, gutScore, gutBreakdown, GutScores } from '@/lib/gut';
+import { getRankingForRows, sortRowsByRanking, getRankingForTicket, getGutHistory, isInDevelopmentNow, gutFromRow } from '@/lib/services/internal-ticket-ranking';
 
 // Rota dos tickets internos — criada para tirar o InternalTicketService do
 // shim de compatibilidade Supabase (ver lib/services/ticket-service.ts).
@@ -58,7 +60,7 @@ function toInternalTicket(row: any, parentTicketId?: string) {
     effortId: row.effort_id,
     outcomeId: row.outcome_id,
     subStatus: row.sub_status ?? null,
-    queueTopPriority: !!row.queue_top_priority,
+    gut: gutFromRow(row),
     resolvedAt: row.resolved_at ?? null,
     qaRejected: !!row.qa_rejected,
     environmentRejected: !!row.environment_rejected,
@@ -80,7 +82,8 @@ const LIST_COLUMNS = `
   id, internal_ticket_number, title, team_id, internal_team_id, internal_queue_id, assignee_id,
   priority, tags, creator_id, status, created_at, updated_at, sla_limit,
   expected_publish_date, hotfix_id, effort_id, outcome_id, sub_status,
-  resolved_at, qa_rejected, late_delivery, environment_rejected, release_item_id, queue_top_priority,
+  resolved_at, qa_rejected, late_delivery, environment_rejected, release_item_id,
+  gut_g, gut_u, gut_t,
   left(btrim(regexp_replace(regexp_replace(regexp_replace(
     coalesce(description, ''),
     'data:[^"'' >]+', '', 'g'),
@@ -227,16 +230,21 @@ export async function GET(request: NextRequest) {
 
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
       const res = await query(
-        `SELECT ${LIST_COLUMNS} FROM public.internal_tickets ${where} ORDER BY queue_top_priority DESC, updated_at DESC LIMIT ${limit}`,
+        `SELECT ${LIST_COLUMNS} FROM public.internal_tickets ${where} ORDER BY updated_at DESC LIMIT ${limit}`,
         params
       );
+      // Ranking GUT (2026-12-04): substitui a antiga "Prioridade máxima na
+      // fila". Os tickets da fila do desenvolvimento vêm na ordem do ranking
+      // e cada linha leva `gut_ranking` (posição e pontuação explicada).
+      const listRanking = await getRankingForRows(res.rows);
+      const listRows = sortRowsByRanking(res.rows, listRanking).map((r: any) => ({ ...r, gut_ranking: listRanking.get(r.id) ?? null }));
       // Linha crua (snake_case) de propósito, diferente das outras actions:
       // as telas que consomem esta listagem (dashboard, meus chamados, modal
       // de vincular) já fazem o próprio mapeamento, incluindo campos derivados
       // como displayId e tempo restante de SLA. Devolver camelCase aqui
       // obrigaria a reescrever os três mapeamentos junto — e esta etapa é
       // troca de transporte, não de formato.
-      return NextResponse.json(res.rows);
+      return NextResponse.json(listRows);
     }
 
     if (action === 'queue-overview') {
@@ -362,6 +370,9 @@ export async function GET(request: NextRequest) {
         }
       }
 
+      // "Sem GUT" (2026-12-04): para o suporte classificar o acúmulo antigo.
+      if (searchParams.get('noGut') === '1') conditions.push('gut_g IS NULL');
+
       const status = searchParams.get('status');
       if (status) addCondition('status = $?', status);
       const priority = searchParams.get('priority');
@@ -416,15 +427,21 @@ export async function GET(request: NextRequest) {
       const [rowsRes, countRes] = await Promise.all([
         query(
           `SELECT ${LIST_COLUMNS} FROM public.internal_tickets ${where}
-            ORDER BY queue_top_priority DESC, created_at DESC LIMIT ${pageSize} OFFSET ${offset}`,
+            ORDER BY created_at DESC LIMIT ${pageSize} OFFSET ${offset}`,
           params
         ),
         query(`SELECT COUNT(*)::int AS total FROM public.internal_tickets ${where}`, params)
       ]);
 
-      const rows = rowsRes.rows;
+      // Ranking GUT: os tickets da fila do desenvolvimento vêm na ordem da
+      // fila (estrelas, prioridade, chegada, número). A tela carrega o recorte
+      // inteiro de uma vez (pageSize alto), então a ordem vale para a lista toda.
+      const boardRanking = await getRankingForRows(rowsRes.rows);
+      const rows = sortRowsByRanking(rowsRes.rows, boardRanking).map((r: any) => ({ ...r, gut_ranking: boardRanking.get(r.id) ?? null }));
       const pageIds = rows.map((r: any) => r.id);
-      const assigneeIds = [...new Set(rows.map((r: any) => r.assignee_id).filter(Boolean))];
+      // Responsáveis E criadores (coluna "Criador" da tabela, 2026-12-07) — o
+      // mapa `assignees` da resposta é só nome/miniatura por id de pessoa.
+      const assigneeIds = [...new Set(rows.flatMap((r: any) => [r.assignee_id, r.creator_id]).filter(Boolean))];
 
       const [assigneesRes, linksRes, commentsRes] = await Promise.all([
         assigneeIds.length
@@ -554,9 +571,14 @@ export async function GET(request: NextRequest) {
         }
       }
 
+      const [gutRanking, gutHistory] = await Promise.all([getRankingForTicket(row), getGutHistory(row.id)]);
+
       return NextResponse.json({
         ticket: row,
         devDeadline,
+        gutRanking: gutRanking.info,
+        gutAvailable: gutRanking.available,
+        gutHistory,
         linkedTickets: linkedRes.rows.map((t: any) => ({
           id: t.id,
           title: t.title,
@@ -661,6 +683,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Matriz GUT (2026-12-04): só quem tem internal:gut_manage (perfis Suporte
+    // e Supervisão da equipe Suporte) define, altera ou remove. Checado aqui,
+    // no servidor, em TODA escrita de GUT — esconder o controle na tela não é
+    // autorização. Administrador passa, como em toda permissão.
+    let gutPermission: boolean | null = null;
+    const canManageGut = async (): Promise<boolean> => {
+      if (gutPermission === null) {
+        gutPermission = user.role === 'Administrador'
+          || (await getActorEffectivePermissions(user.id)).includes(Permission.INTERNAL_GUT_MANAGE);
+      }
+      return gutPermission;
+    };
+    const GUT_FORBIDDEN = 'Só o suporte pode definir, alterar ou remover o GUT.';
+
     // Fila obrigatória (2026-11-16, pedido do usuário): todo ticket interno
     // novo nasce numa fila ATIVA, e quem já está numa fila não pode voltar a
     // "Sem fila" — assim o card "Sem fila" da seleção de filas some sozinho
@@ -757,6 +793,20 @@ export async function POST(request: NextRequest) {
       }
       const slaLimit = computeInternalTicketSla(effectivePriority, new Date().toISOString(), priorityRes.rows);
 
+      // GUT na criação (2026-12-04): quem tem a permissão do GUT precisa
+      // preenchê-lo ao classificar com 1 estrela ou mais (nível 2+); com 0
+      // estrelas é opcional. Quem não tem a permissão cria sem GUT, e o ticket
+      // aparece no filtro "sem GUT" para o suporte classificar (decisão do usuário).
+      const gutParsed = parseGutInput(ticket.gut);
+      if (!gutParsed.ok) return NextResponse.json({ error: gutParsed.error }, { status: 400 });
+      const createGut: GutScores | null = gutParsed.value;
+      if (createGut && !(await canManageGut())) {
+        return NextResponse.json({ error: GUT_FORBIDDEN, code: 'gut_forbidden' }, { status: 403 });
+      }
+      if (!createGut && effectivePriority >= 2 && (await canManageGut())) {
+        return NextResponse.json({ error: 'Preencha o GUT (Gravidade, Urgência e Tendência): é obrigatório para ticket com 1 estrela ou mais.', code: 'gut_required' }, { status: 400 });
+      }
+
       // O número sai de MAX+1 calculado DENTRO do INSERT. O caminho antigo
       // lia o maior número numa consulta e escrevia em outra: duas criações
       // simultâneas pegavam o mesmo número e a segunda batia no UNIQUE.
@@ -783,9 +833,11 @@ export async function POST(request: NextRequest) {
       const initialStatus = initialStatusForRule(await loadQueueStatusRule(ticket.internalQueueId));
       const insertInternalTicketSql = `INSERT INTO public.internal_tickets
            (title, team_id, internal_team_id, assignee_id, priority, tags, creator_id, description,
-            sla_limit, internal_queue_id, internal_ticket_number, creation_request_id, status)
+            sla_limit, internal_queue_id, internal_ticket_number, creation_request_id, status,
+            gut_g, gut_u, gut_t)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                 (SELECT COALESCE(MAX(internal_ticket_number), 0) + 1 FROM public.internal_tickets), $11, $12)
+                 (SELECT COALESCE(MAX(internal_ticket_number), 0) + 1 FROM public.internal_tickets), $11, $12,
+                 $13, $14, $15)
          ON CONFLICT (creation_request_id) WHERE creation_request_id IS NOT NULL DO NOTHING
          RETURNING id, internal_ticket_number`;
       const insertInternalTicketParams = [
@@ -800,7 +852,10 @@ export async function POST(request: NextRequest) {
         slaLimit,
         ticket.internalQueueId || null,
         creationRequestId,
-        initialStatus
+        initialStatus,
+        createGut?.g ?? null,
+        createGut?.u ?? null,
+        createGut?.t ?? null
       ];
 
       let res;
@@ -847,6 +902,20 @@ export async function POST(request: NextRequest) {
       }
 
       const row = res.rows[0];
+
+      if (createGut) {
+        await query(
+          `INSERT INTO public.internal_ticket_gut_history
+             (internal_ticket_id, actor_id, actor_name, new_g, new_u, new_t, reason)
+           VALUES ($1, $2, $3, $4, $5, $6, NULL)`,
+          [row.id, user.id, user.name, createGut.g, createGut.u, createGut.t]
+        );
+        logAudit({
+          actorId: user.id, actorName: user.name, action: 'create', entityType: 'internal_ticket', entityId: row.id,
+          entityLabel: formatId(row.internal_ticket_number, row.id),
+          changes: { field: 'gut', from: null, to: { ...createGut, score: gutScore(createGut) } }
+        });
+      }
 
       if (parentTicketId) {
         if (effectivePriority !== priority) {
@@ -985,25 +1054,11 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Prioridade máxima na fila (2026-11-23): só quem tem
-      // internal:queue_priority muda. Confere contra o valor gravado, para a
-      // tela que reenvia o formulário inteiro não ser barrada à toa.
-      let topPriorityChanged: string[] = [];
-      if (fields.queueTopPriority !== undefined) {
-        fields.queueTopPriority = !!fields.queueTopPriority;
-        topPriorityChanged = (await query(
-          'SELECT id FROM public.internal_tickets WHERE id = ANY($1::text[]) AND queue_top_priority IS DISTINCT FROM $2',
-          [targetIds, fields.queueTopPriority]
-        )).rows.map((r: any) => r.id);
-        if (topPriorityChanged.length === 0) {
-          delete fields.queueTopPriority;
-        } else if (user.role !== 'Administrador') {
-          const permissions = await getActorEffectivePermissions(user.id);
-          if (!permissions.includes(Permission.INTERNAL_QUEUE_PRIORITY)) {
-            return NextResponse.json({ error: 'Você não tem permissão para alterar a prioridade máxima na fila.' }, { status: 403 });
-          }
-        }
-      }
+      // "Prioridade máxima na fila" saiu em 2026-12-04: a matriz GUT ordena a
+      // fila (decisão do usuário). A coluna ficou no banco, sem uso; o campo é
+      // ignorado se algum cliente antigo ainda o mandar. O GUT também NÃO passa
+      // por aqui: só pela action=set-gut, que confere a permissão e registra o histórico.
+      delete fields.queueTopPriority;
 
       const COLUMNS: Record<string, string> = {
         title: 'title',
@@ -1021,7 +1076,6 @@ export async function POST(request: NextRequest) {
         effortId: 'effort_id',
         outcomeId: 'outcome_id',
         subStatus: 'sub_status',
-        queueTopPriority: 'queue_top_priority',
         qaRejected: 'qa_rejected',
         environmentRejected: 'environment_rejected'
       };
@@ -1079,18 +1133,6 @@ export async function POST(request: NextRequest) {
             WHERE id = ANY($1::text[]) AND resolved_at IS NOT NULL`,
           [targetIds, ticketConfig.interno.estrelasMinimas, ticketConfig.interno.diasUteis]
         );
-      }
-
-      if (topPriorityChanged.length > 0) {
-        const text = fields.queueTopPriority ? 'Marcou como prioridade máxima na fila' : 'Removeu a prioridade máxima na fila';
-        for (const tid of topPriorityChanged) {
-          await query(
-            `INSERT INTO public.internal_ticket_messages (internal_ticket_id, author_id, content, type, attachments_data)
-             VALUES ($1, $2, $3, 'system', '[]')`,
-            [tid, user.id, text]
-          ).catch(err => console.error('[internal-tickets update] Falha ao registrar prioridade máxima:', err));
-          queueInternalTicketChangeEmail({ internalTicketId: tid, actorId: user.id, actorName: user.name, kind: 'change', text, closingNow: false, categories: ['top_priority'] });
-        }
       }
 
       // Prioridade mudou (edição individual OU em massa) — reflete em todo
@@ -1170,6 +1212,80 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json({ success: true, updated: res.rowCount, ...(messages ? { messages } : {}) });
+    }
+
+    if (action === 'set-gut') {
+      // Define, altera ou remove o GUT de um ticket interno (2026-12-04).
+      // A permissão vem antes de tudo: quem não é do suporte recebe 403 mesmo
+      // chamando a rota direto, sem a tela.
+      if (!(await canManageGut())) {
+        return NextResponse.json({ error: GUT_FORBIDDEN, code: 'gut_forbidden' }, { status: 403 });
+      }
+      const { id, gut, reason } = body;
+      if (!id || typeof id !== 'string') return NextResponse.json({ error: 'id é obrigatório.' }, { status: 400 });
+      const parsed = parseGutInput(gut);
+      if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const next = parsed.value;
+
+      const curRes = await query(
+        `SELECT id, internal_ticket_number, gut_g, gut_u, gut_t, internal_queue_id, status, sub_status
+           FROM public.internal_tickets WHERE id = $1`,
+        [id]
+      );
+      if ((curRes.rowCount ?? 0) === 0) return NextResponse.json({ error: 'Ticket interno não encontrado.' }, { status: 404 });
+      const cur = curRes.rows[0];
+      const before = gutFromRow(cur);
+      const same = (a: GutScores | null, b: GutScores | null) =>
+        (a === null && b === null) || (!!a && !!b && a.g === b.g && a.u === b.u && a.t === b.t);
+      if (same(before, next)) return NextResponse.json({ success: true, unchanged: true, gut: before });
+
+      // Motivo: opcional ao subir; obrigatório ao baixar (ou remover) o GUT de
+      // um ticket que já está na fila do desenvolvimento.
+      const motivo = typeof reason === 'string' ? reason.trim().slice(0, 1000) : '';
+      const lowering = !!before && (next === null || gutScore(next) < gutScore(before));
+      if (lowering && !motivo && (await isInDevelopmentNow(cur))) {
+        return NextResponse.json({
+          error: 'Informe o motivo: baixar ou remover o GUT de um ticket que já está no desenvolvimento exige justificativa.',
+          code: 'gut_reason_required'
+        }, { status: 400 });
+      }
+
+      // Notas e histórico na MESMA transação: nunca uma sem a outra.
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `UPDATE public.internal_tickets SET gut_g = $1, gut_u = $2, gut_t = $3, updated_at = NOW() WHERE id = $4`,
+          [next?.g ?? null, next?.u ?? null, next?.t ?? null, id]
+        );
+        await client.query(
+          `INSERT INTO public.internal_ticket_gut_history
+             (internal_ticket_id, actor_id, actor_name, old_g, old_u, old_t, new_g, new_u, new_t, reason)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [id, user.id, user.name, before?.g ?? null, before?.u ?? null, before?.t ?? null,
+           next?.g ?? null, next?.u ?? null, next?.t ?? null, motivo || null]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      const describe = (g: GutScores | null) => (g ? `GUT ${gutScore(g)} (${gutBreakdown(g)})` : 'sem GUT');
+      logAudit({
+        actorId: user.id, actorName: user.name, action: 'update', entityType: 'internal_ticket', entityId: id,
+        entityLabel: formatId(cur.internal_ticket_number, id),
+        changes: {
+          field: 'gut',
+          from: before ? { ...before, score: gutScore(before) } : null,
+          to: next ? { ...next, score: gutScore(next) } : null,
+          summary: `${describe(before)} → ${describe(next)}`,
+          reason: motivo || null
+        }
+      });
+      return NextResponse.json({ success: true, gut: next });
     }
 
     if (action === 'link') {

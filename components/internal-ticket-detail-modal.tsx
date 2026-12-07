@@ -34,7 +34,8 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { InternalTicketStatusTime } from '@/components/internal-ticket-status-time';
-import { QueueTopPriorityBadge } from '@/lib/internal-queue-priority';
+import { GutPanel, GutPicker, GutDraft, GutHistoryItem, gutDraftComplete } from '@/components/gut-panel';
+import type { GutRankingInfo } from '@/lib/gut';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { RichEditor } from '@/components/rich-editor';
 import { motion } from 'motion/react';
@@ -205,6 +206,9 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // app/api/internal-tickets/route.ts (action=update). Marcar continua
   // liberado pra quem edita o ticket.
   const canOverrideQaRejection = hasPermission(Permission.INTERNAL_QA_OVERRIDE);
+  // Definir/alterar/remover o GUT: só internal:gut_manage (suporte). Para os
+  // demais o controle de edição nem aparece — só leitura.
+  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE);
   // Apagar/editar mensagem do histórico (2026-11-12): sem permissão própria
   // (decisão do usuário: "permissões gerais") — vale pra quem já pode
   // escrever nota no ticket interno (internal:edit, exigido em todo POST da
@@ -367,8 +371,13 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // (lista de responsáveis pela equipe e o texto "Equipe (antiga)").
   const { data: internalTeamsData } = useInternalTeamsQuery();
   const [formPriority, setFormPriority] = useState(1);
-  const [formTopPriority, setFormTopPriority] = useState(false);
-  const [savingTopPriority, setSavingTopPriority] = useState(false);
+  // Matriz GUT (2026-12-04) — substituiu a "Prioridade máxima na fila".
+  // Posição, pontuação e histórico vêm do servidor (action=detail); a edição
+  // vai pela action=set-gut. Na criação, o rascunho vai junto do ticket.
+  const [gutInfo, setGutInfo] = useState<GutRankingInfo | null>(null);
+  const [gutHistory, setGutHistory] = useState<GutHistoryItem[]>([]);
+  const [gutAvailable, setGutAvailable] = useState(true);
+  const [createGut, setCreateGut] = useState<GutDraft>({});
   const [formAssignee, setFormAssignee] = useState('');
   const [formStatus, setFormStatus] = useState('Novo');
   const [formSubStatus, setFormSubStatus] = useState<string | null>(null);
@@ -535,6 +544,9 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
 
       setLinkedTickets(detail.linkedTickets || []);
       setHotfixStageSummary(detail.hotfixStageSummary || null);
+      setGutInfo(detail.gutRanking ?? null);
+      setGutHistory(detail.gutHistory ?? []);
+      setGutAvailable(detail.gutAvailable !== false);
       // Zera a contagem de "novas notas" deste ticket pra este usuário —
       // mesmo gatilho do chamado de cliente (ticket-detail-modal.tsx),
       // generalizado pro ticket interno (2026-10-21).
@@ -576,7 +588,6 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       setFormTeam(data.team_id || '');
       setFormQueueId(data.internal_queue_id || '');
       setFormPriority(data.priority || 1);
-      setFormTopPriority(!!data.queue_top_priority);
       setFormAssignee(data.assignee_id || '');
       setFormStatus(data.status || 'Novo');
       setFormSubStatus(data.sub_status || null);
@@ -590,6 +601,20 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
     } catch (error) { console.error('Error loading ticket:', error); toast.error('Erro ao carregar ticket'); }
     finally { setLoading(false); }
   }, [ticketId, currentUser]);
+
+  // Só o bloco do GUT, sem recarregar o formulário (que poderia apagar o que
+  // a pessoa está digitando): depois de gravar o GUT e de trocar a estrela.
+  const refreshGut = useCallback(async () => {
+    if (!ticket?.uuid) return;
+    try {
+      const res = await fetch(`/api/internal-tickets?action=detail&ref=${encodeURIComponent(ticket.uuid)}`);
+      if (!res.ok) return;
+      const detail = await res.json();
+      setGutInfo(detail.gutRanking ?? null);
+      setGutHistory(detail.gutHistory ?? []);
+      setGutAvailable(detail.gutAvailable !== false);
+    } catch { /* o bloco só fica com a informação anterior */ }
+  }, [ticket?.uuid]);
 
   const loadMessages = useCallback(async () => {
     if (!ticket?.uuid) return;
@@ -916,6 +941,17 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       toast.error('Escolha a fila do ticket interno.');
       return;
     }
+    // GUT obrigatório para quem é do suporte ao classificar com 1 estrela ou
+    // mais (nível 2+). O servidor confere igual.
+    const gutStarted = Object.keys(createGut).length > 0;
+    if (canManageGut && formPriority >= 2 && !gutDraftComplete(createGut)) {
+      toast.error('Preencha o GUT (Gravidade, Urgência e Tendência): é obrigatório para ticket com 1 estrela ou mais.');
+      return;
+    }
+    if (gutStarted && !gutDraftComplete(createGut)) {
+      toast.error('Preencha as três notas do GUT, ou nenhuma.');
+      return;
+    }
     isSubmittingCreateRef.current = true;
     setIsSubmittingCreate(true);
     try {
@@ -933,6 +969,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
         creatorId: currentUser.id,
         tags,
         creationRequestId: createRequestIdRef.current,
+        ...(canManageGut && gutDraftComplete(createGut) ? { gut: createGut } : {}),
       } as InternalTicket);
 
       const extras: Record<string, any> = {};
@@ -1675,48 +1712,39 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                   <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Prioridade</span>
                   {/* 3 estrelas (2026-12-03): nível 1-4 continua gravado igual; Baixa = 0 estrelas. */}
                   <div className="flex items-center gap-1" title={priorityStarsTitle(formPriority)}>{PRIORITY_STAR_SLOTS.map(star => (
-                    <button key={star} type="button" aria-label={`Prioridade: ${priorityStarsTitle(priorityLevelAfterStarClick(formPriority, star))}`} onClick={() => { const next = priorityLevelAfterStarClick(formPriority, star); setFormPriority(next); handleUpdateTicket({ priority: next }); }}>
+                    <button key={star} type="button" aria-label={`Prioridade: ${priorityStarsTitle(priorityLevelAfterStarClick(formPriority, star))}`} onClick={() => { const next = priorityLevelAfterStarClick(formPriority, star); setFormPriority(next); handleUpdateTicket({ priority: next }); if (!isCreating) setTimeout(refreshGut, 1500); }}>
                       <Star size={16} className={cn(star <= starsForPriorityLevel(formPriority) ? "fill-amber-400 text-[var(--text-warning)]" : "text-slate-300")} />
                     </button>
                   ))}</div>
                 </div>
-                {/* Prioridade máxima na fila (2026-11-23): grava sozinha, fora do
-                    formulário, e o servidor confere internal:queue_priority. */}
+                {/* Matriz GUT (2026-12-04): desempata dentro de cada estrela e
+                    soma o tempo de espera no desenvolvimento. Substituiu a
+                    "Prioridade máxima na fila". */}
                 <div className="flex items-start gap-4">
-                  <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Fila</span>
-                  <label
-                    className={cn(
-                      "flex items-center gap-2 text-xs font-semibold select-none",
-                      hasPermission(Permission.INTERNAL_QUEUE_PRIORITY) && !savingTopPriority ? "cursor-pointer text-[var(--text-secondary)]" : "cursor-not-allowed text-[var(--text-tertiary)]"
-                    )}
-                    title={hasPermission(Permission.INTERNAL_QUEUE_PRIORITY) ? 'Coloca este ticket acima de todos os outros abertos da mesma fila' : 'Sem permissão para alterar a prioridade máxima na fila'}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={formTopPriority}
-                      disabled={!hasPermission(Permission.INTERNAL_QUEUE_PRIORITY) || savingTopPriority || !ticket?.uuid}
-                      onChange={async (e) => {
-                        if (!ticket?.uuid) return;
-                        const value = e.target.checked;
-                        setFormTopPriority(value);
-                        setSavingTopPriority(true);
-                        try {
-                          await InternalTicketService.setQueueTopPriority(ticket.uuid, value);
-                          loadMessages();
-                          queryClient.invalidateQueries({ queryKey: ['internal-tickets'] });
-                          toast.success(value ? 'Marcado como prioridade máxima na fila.' : 'Prioridade máxima removida.');
-                        } catch (err: any) {
-                          setFormTopPriority(!value);
-                          toast.error(err?.message || 'Erro ao alterar a prioridade máxima.');
-                        } finally {
-                          setSavingTopPriority(false);
-                        }
-                      }}
-                      className="accent-[var(--text-danger)]"
-                    />
-                    Prioridade máxima na fila
-                    {formTopPriority && <QueueTopPriorityBadge compact />}
-                  </label>
+                  <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">GUT</span>
+                  <div className="min-w-0 flex-1">
+                    {isCreating ? (
+                      canManageGut ? (
+                        <div className="space-y-1">
+                          <p className="text-[11px] text-[var(--text-tertiary)]">
+                            {formPriority >= 2 ? 'Obrigatório para ticket com 1 estrela ou mais.' : 'Opcional com 0 estrelas.'}
+                          </p>
+                          <GutPicker value={createGut} onChange={setCreateGut} />
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[var(--text-tertiary)]">O GUT é definido pelo suporte depois de criado.</p>
+                      )
+                    ) : ticket?.uuid ? (
+                      <GutPanel
+                        ticketUuid={ticket.uuid}
+                        info={gutInfo}
+                        history={gutHistory}
+                        available={gutAvailable}
+                        canEdit={canManageGut}
+                        onSaved={() => { refreshGut(); queryClient.invalidateQueries({ queryKey: ['internal-tickets'] }); }}
+                      />
+                    ) : null}
+                  </div>
                 </div>
                 <div className="flex items-start gap-4">
                   <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Vencimento</span>

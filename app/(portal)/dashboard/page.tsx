@@ -1,5 +1,6 @@
 'use client';
-import { sortQueueTopPriorityFirst, isQueueTopPriority, QueueTopPriorityBadge, QUEUE_TOP_PRIORITY_CARD_CLASS } from '@/lib/internal-queue-priority';
+import { GutRankBadge } from '@/components/gut-panel';
+import { PriorityStars } from '@/components/priority-stars';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Ticket as TicketType, TicketStatus, UserRole, TicketPriority, Permission, InternalTicket, StatusConfig } from '@/lib/types';
@@ -321,7 +322,7 @@ export default function DashboardPage() {
           (users as any[]).map((u: any) => [u.id, { name: u.name, avatar_thumb_url: u.avatarThumbUrl }])
         );
 
-        setInternalTickets(sortQueueTopPriorityFirst((data || []).map((it: any) => {
+        setInternalTickets(((data || []).map((it: any) => {
           // Mesmo cálculo de "tempo restante" usado em /internal-tickets —
           // dá pra reaproveitar o texto formatado nos cards do Kanban aqui.
           let slaRemaining: string | null = null;
@@ -352,7 +353,8 @@ export default function DashboardPage() {
             slaRemaining,
             createdAt: it.created_at,
             updatedAt: it.updated_at,
-            queueTopPriority: !!it.queue_top_priority,
+            // Ranking GUT (2026-12-04) — a ordem já vem do servidor.
+          gutRanking: it.gut_ranking ?? null,
           };
         })));
       } catch (err) {
@@ -1286,18 +1288,15 @@ function InternalDashboardTicketCard({ ticket, onClick, dragging = false }: { ti
   return (
     <div
       onClick={() => !dragging && onClick?.()}
-      className={cn("bg-[var(--surface-card)] rounded-xl p-3.5 border border-[var(--border-default)] hover:shadow-md hover:border-[var(--text-warning-strong)]/40 transition-all cursor-pointer", isQueueTopPriority(ticket) && QUEUE_TOP_PRIORITY_CARD_CLASS)}
+      className={cn("bg-[var(--surface-card)] rounded-xl p-3.5 border border-[var(--border-default)] hover:shadow-md hover:border-[var(--text-warning-strong)]/40 transition-all cursor-pointer")}
     >
       <div className="flex items-start justify-between mb-2">
         <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-warning)]">
           {ticket.displayId}
-          {isQueueTopPriority(ticket) && <QueueTopPriorityBadge compact />}
+          <GutRankBadge info={ticket.gutRanking} compact />
         </span>
-        <div className="flex items-end gap-[3px]">
-          {[0, 1, 2].map(i => (
-            <div key={i} className={cn("w-[3px] rounded-full", i === 0 ? "h-2" : i === 1 ? "h-3" : "h-4", i < (ticket.priority || 1) - 1 ? (ticket.priority === 4 ? "bg-[var(--text-danger)]" : "bg-[var(--text-warning-strong)]") : "bg-[var(--border-default)]")} />
-          ))}
-        </div>
+        {/* Estrelas, como nos chamados (2026-12-07 — eram barrinhas). */}
+        <PriorityStars level={ticket.priority} size={11} />
       </div>
       <h4 className="font-bold text-[var(--text-primary)] text-sm mb-2 line-clamp-2 leading-snug">{ticket.title}</h4>
       <div className="flex items-center justify-between text-[10px] text-[var(--text-tertiary)]">

@@ -46,7 +46,8 @@ export const EMAIL_PREF_GROUPS: { title: string; items: { key: EmailPrefKey; lab
       { key: 'internal_priority', label: 'Prioridade (estrelas)', desc: 'A quantidade de estrelas mudou.' },
       { key: 'internal_hotfix', label: 'Hotfix', desc: 'O ticket interno foi ligado a outro hotfix ou desligado dele.' },
       { key: 'internal_classification', label: 'Esforço e desfecho', desc: 'A classificação de esforço ou de desfecho mudou.' },
-      { key: 'internal_top_priority', label: 'Prioridade máxima na fila', desc: 'O ticket interno foi marcado ou desmarcado como prioridade máxima.' },
+      // 'internal_top_priority' saiu da tela em 2026-12-04: a marcação "Prioridade máxima na fila"
+      // foi substituída pela matriz GUT. A chave continua no tipo para não quebrar preferências salvas.
       { key: 'internal_other', label: 'Outras alterações', desc: 'Marcadores, vencimento, publicação prevista e reprovações de QA/ambiente.' },
     ],
   },

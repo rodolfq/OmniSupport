@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { RankingPointsSettings } from '@/components/ranking-points-settings';
 import { TicketPointsSettings } from '@/components/ticket-points-settings';
 import { InternalRuleSettings } from '@/components/internal-rule-settings';
+import { GutSettings } from '@/components/gut-settings';
 
 // Configurações > Pontuação do Ranking. Uma tela só, com as avaliações separadas:
 // Chat e Chamado (pontos e metas), e Ticket interno (regra de 2 dias). Cada aba aparece só
@@ -24,7 +25,7 @@ export function RankingSettingsHub({ canRanking, canInternal }: HubProps) {
       { id: 'chamado' as Aba, label: 'Chamado', descricao: 'Metas da área e pontos de SLA, primeira resposta, resolução, backlog e reabertura.', icone: Ticket },
     ] : []),
     ...(canInternal ? [
-      { id: 'interno' as Aba, label: 'Ticket interno', descricao: 'Regra de 2 dias: estrelas mínimas e dias úteis até o ticket ser marcado Resolvido.', icone: Flag },
+      { id: 'interno' as Aba, label: 'Ticket interno', descricao: 'Regra de 2 dias e matriz GUT: carência, fator e teto do bônus de espera, nota provisória e faixas de sugestão de estrelas.', icone: Flag },
     ] : []),
   ];
   const [aba, setAba] = useState<Aba>(abas[0]?.id ?? 'interno');
@@ -62,7 +63,12 @@ export function RankingSettingsHub({ canRanking, canInternal }: HubProps) {
       <div role="tabpanel">
         {aba === 'chat' && canRanking && <RankingPointsSettings />}
         {aba === 'chamado' && canRanking && <TicketPointsSettings />}
-        {aba === 'interno' && <InternalRuleSettings podeEditar={canInternal} />}
+        {aba === 'interno' && (
+          <div className="space-y-6">
+            <InternalRuleSettings podeEditar={canInternal} />
+            <GutSettings podeEditar={canInternal} />
+          </div>
+        )}
       </div>
     </div>
   );

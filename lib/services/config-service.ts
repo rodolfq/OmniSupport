@@ -211,6 +211,7 @@ export class ConfigService {
       sortOrder: s.sortOrder ?? s.sort_order ?? 0,
       parentStatusId: s.parentStatusId ?? s.parent_status_id ?? null,
       slaExempt: s.slaExempt ?? s.sla_exempt ?? false,
+      devWaitMode: s.devWaitMode ?? s.dev_wait_mode ?? null,
     }));
     registerClosedStatusLabels(normalized);
     return normalized;
@@ -232,6 +233,8 @@ export class ConfigService {
           sortOrder: status.sortOrder,
           parentStatusId: status.parentStatusId ?? null,
           slaExempt: status.slaExempt,
+          // Só vai quando definido: ausente = o servidor mantém o gravado.
+          ...(status.devWaitMode !== undefined ? { devWaitMode: status.devWaitMode } : {}),
         }
       })
     });
@@ -247,6 +250,7 @@ export class ConfigService {
       sortOrder: saved.sortOrder ?? saved.sort_order ?? 0,
       parentStatusId: saved.parentStatusId ?? saved.parent_status_id ?? null,
       slaExempt: saved.slaExempt ?? saved.sla_exempt ?? false,
+      devWaitMode: saved.devWaitMode ?? saved.dev_wait_mode ?? null,
     };
   }
 

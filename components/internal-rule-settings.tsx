@@ -73,7 +73,8 @@ export function InternalRuleSettings({ podeEditar }: { podeEditar: boolean }) {
     setMensagem(null);
     try {
       // Só a regra do ticket interno é enviada. O servidor mantém o resto como está.
-      const proposta = { ...salvo, interno: { estrelasMinimas: estrelas, diasUteis: diasNumero } };
+      // ...salvo.interno: sem isso o diasSemInteracao ia faltando e o servidor recusava o envio inteiro.
+      const proposta = { ...salvo, interno: { ...salvo.interno, estrelasMinimas: estrelas, diasUteis: diasNumero } };
       const res = await fetch('/api/ticket-points-config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

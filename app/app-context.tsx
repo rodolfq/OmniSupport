@@ -481,6 +481,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       const incoming: Array<Omit<AppNotification, 'id' | 'timestamp' | 'read' | 'recipientId'>> = data.notifications || [];
 
+      // Só eventos ainda não vistos contam para recarregar as listas: um
+      // evento repetido (mesmo sourceId) já foi tratado da primeira vez.
+      const unseen = incoming.filter(n =>
+        !n.sourceId || !notificationSourceIdsRef.current.has(`${userRef.current!.id}:${n.sourceId}`)
+      );
+
       incoming.forEach((notif) => {
         addNotification(notif, userRef.current!.id);
       });
@@ -491,11 +497,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // sino. Estes três eventos mudam quem vê o quê (passou a ser meu,
       // encerrou, chegou um novo sem responsável); troca de mensagem/campo
       // não entra aqui de propósito, senão cada resposta recarregaria a lista.
-      if (incoming.some(n => n.type === 'ticket_assigned' || n.type === 'ticket_closed' || n.type === 'ticket_new')) {
+      if (unseen.some(n => n.type === 'ticket_assigned' || n.type === 'ticket_closed' || n.type === 'ticket_new')) {
         triggerRefresh();
       }
 
-      lastCheckTimeRef.current = checkStartedAt;
+      // Hora do servidor quando houver (relógio do computador pode estar
+      // adiantado/atrasado em relação ao banco — ver /api/notifications/check).
+      lastCheckTimeRef.current = typeof data.checkedAt === 'string' ? data.checkedAt : checkStartedAt;
     } catch (error) {
       console.error('Erro ao buscar notificações:', error);
     }

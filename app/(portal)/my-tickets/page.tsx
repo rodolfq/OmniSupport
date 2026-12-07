@@ -1,5 +1,6 @@
 'use client';
-import { sortQueueTopPriorityFirst, isQueueTopPriority, QueueTopPriorityBadge, QUEUE_TOP_PRIORITY_CARD_CLASS } from '@/lib/internal-queue-priority';
+import { GutRankBadge } from '@/components/gut-panel';
+import { PriorityStars } from '@/components/priority-stars';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/app/app-context';
@@ -376,7 +377,7 @@ export default function MyTicketsPage() {
         const res = await fetch('/api/internal-tickets?action=list&scope=mine');
         if (!res.ok) throw new Error('Falha ao carregar tickets internos.');
         const data = await res.json();
-        setInternalTickets(sortQueueTopPriorityFirst((data || []).map((it: any) => ({
+        setInternalTickets(((data || []).map((it: any) => ({
           ...it,
           uuid: it.id,
           displayId: `INT-${it.internal_ticket_number?.toString().padStart(4, '0') || it.id.slice(0, 8)}`,
@@ -389,7 +390,8 @@ export default function MyTicketsPage() {
           status: it.status || 'Novo',
           slaLimit: it.sla_limit,
           updatedAt: it.updated_at,
-          queueTopPriority: !!it.queue_top_priority,
+          // Ranking GUT (2026-12-04) — a ordem já vem do servidor.
+          gutRanking: it.gut_ranking ?? null,
         }))));
       } catch (error) {
         console.error('Error loading internal tickets:', error);
@@ -741,8 +743,7 @@ export default function MyTicketsPage() {
                       onClick={() => openInternalTicket(it.uuid)}
                       className={cn(
                         "relative bg-[var(--surface-card)] border border-[var(--border-default)] rounded-2xl p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-[var(--text-warning-strong)]/40 group flex flex-col",
-                        view === 'list' && "flex-row items-center gap-6 py-4",
-                        isQueueTopPriority(it) && QUEUE_TOP_PRIORITY_CARD_CLASS
+                        view === 'list' && "flex-row items-center gap-6 py-4"
                       )}
                     >
                       <NotificationCountBadge count={navBadges.internalTicketsUnreadByTicket[it.uuid || ''] || 0} />
@@ -750,7 +751,7 @@ export default function MyTicketsPage() {
                         <div className="flex items-center justify-between mb-3">
                           <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-[var(--text-warning)]">
                             {it.displayId}
-                            {isQueueTopPriority(it) && <QueueTopPriorityBadge compact />}
+                            <GutRankBadge info={it.gutRanking} compact />
                           </span>
                           <span className={cn("px-3 py-1 rounded-full text-[9px] font-semibold uppercase tracking-widest", meta.color)}>
                             {meta.label}
@@ -784,11 +785,9 @@ export default function MyTicketsPage() {
                       </div>
 
                       <div className={cn("flex items-center justify-between pt-4 border-t border-[var(--border-default)]", view === 'list' && "border-t-0 pt-0")}>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {[1, 2, 3].map(star => (
-                            <div key={star} className={cn("w-1.5 h-4 rounded-full", star <= (it.priority || 1) ? "bg-[var(--text-warning-strong)]" : "bg-[var(--border-default)]")} />
-                          ))}
-                        </div>
+                        {/* Estrelas, como nos chamados (2026-12-07 — eram barrinhas). */}
+                        <PriorityStars level={it.priority} size={14} />
+
                         <div
                           className={cn("flex items-center gap-2 min-w-0 flex-1 mx-3", view === 'list' && "max-w-[14rem]")}
                           title={it.assigneeId ? `Responsável: ${nomeResponsavel}` : 'Sem responsável'}

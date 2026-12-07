@@ -11,6 +11,7 @@ import { logAudit } from '@/lib/audit-log';
 import { TicketStatus } from '@/lib/types';
 import { cascadePriorityFromTicket } from '@/lib/services/priority-sync-service';
 import { unaccentCol, likeTerm } from '@/lib/sql-unaccent';
+import { ticketHeadline } from '@/lib/utils';
 
 async function getTicketActor(request: NextRequest) {
   const token = request.cookies.get('token')?.value;
@@ -768,8 +769,9 @@ export async function POST(request: Request) {
       const sessionActor = await getCurrentActionUser();
       if (isCompanyScopedActor(sessionActor)) {
         getTeamUserIds().then(teamIds => Promise.all(teamIds.filter(id => id !== userId).map(teamId => notifyUser(teamId, {
-          title: `Novo chamado ${ticketLabel(newTicket.public_ticket_number, newTicket.id)}`,
-          body: newTicket.title,
+          // Nome do chamado no título, número no fim (2026-12-07).
+          title: `Novo chamado: ${ticketHeadline(newTicket.title, ticketLabel(newTicket.public_ticket_number, newTicket.id))}`,
+          body: `Chamado ${ticketLabel(newTicket.public_ticket_number, newTicket.id)}`,
           url: `/tickets?ticket=${newTicket.id}`,
           tag: `ticket_new:${newTicket.id}`
         })))).catch(err => console.error('[push] Falha ao notificar novo chamado:', err));

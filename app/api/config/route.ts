@@ -717,6 +717,12 @@ export async function POST(request: Request) {
             [label, status.color, status.scope, isClosed, status.sortOrder ?? 0, parentStatusId, slaExempt]
           );
         }
+        // Espera do GUT (2026-12-04): só status de TOPO de ticket interno; o
+        // sub-status herda do pai. Ausente no corpo = mantém o gravado.
+        if (Object.prototype.hasOwnProperty.call(status, 'devWaitMode') && status.scope === 'internal_ticket' && !parentStatusId) {
+          const mode = status.devWaitMode === 'pause' || status.devWaitMode === 'exclude' ? status.devWaitMode : null;
+          res = await query('UPDATE public.config_statuses SET dev_wait_mode = $2 WHERE id = $1 RETURNING *', [res.rows[0].id, mode]);
+        }
         return NextResponse.json(res.rows[0]);
       } else if (action === 'delete') {
         const existing = await query('SELECT label FROM public.config_statuses WHERE id = $1', [status.id]);

@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS public.chat_assignments CASCADE;
 DROP TABLE IF EXISTS public.analyst_points_config CASCADE;
 DROP TABLE IF EXISTS public.ticket_points_config CASCADE;
 DROP TABLE IF EXISTS public.internal_ticket_status_periods CASCADE;
+DROP TABLE IF EXISTS public.internal_ticket_gut_history CASCADE;
 DROP TABLE IF EXISTS public.ticket_status_history CASCADE;
 DROP TABLE IF EXISTS public.analyst_status CASCADE;
 DROP TABLE IF EXISTS public.user_status_history CASCADE;
@@ -248,6 +249,10 @@ CREATE TABLE public.config_statuses (
   -- "Não conta como SLA vencido" — só tem efeito em sub-status (parent_status_id
   -- preenchido); gravado sempre false num status de topo. Ver migrations/config_statuses_sla_exempt.sql.
   sla_exempt BOOLEAN NOT NULL DEFAULT false,
+  -- Relógio da espera no desenvolvimento (GUT, migrations/internal_ticket_gut.sql):
+  -- NULL = conta, 'pause' = para e fica no ranking, 'exclude' = para e sai do
+  -- ranking. Sub-status sem valor herda do pai.
+  dev_wait_mode TEXT CHECK (dev_wait_mode IS NULL OR dev_wait_mode IN ('pause', 'exclude')),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
   UNIQUE (label, scope)
 );
@@ -1600,6 +1605,7 @@ CREATE TABLE public.internal_ticket_queues (
   member_ids UUID[] NOT NULL DEFAULT '{}',
   is_active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  is_development BOOLEAN NOT NULL DEFAULT false, -- fila "do desenvolvimento": entra no ranking GUT (migrations/internal_ticket_gut.sql)
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1653,6 +1659,14 @@ CREATE TABLE public.internal_tickets (
   -- app/api/internal-tickets/route.ts (action=save). NULL em todo INSERT que
   -- não vem da tela de criação (script, importação).
   creation_request_id UUID,
+  -- Matriz GUT (migrations/internal_ticket_gut.sql): três notas 1-5, todas ou
+  -- nenhuma. A nota GUT (G×U×T), o bônus de espera e a prioridade NÃO são
+  -- gravados — calculados na consulta (lib/gut.ts).
+  gut_g SMALLINT, gut_u SMALLINT, gut_t SMALLINT,
+  CONSTRAINT internal_tickets_gut_range CHECK (
+    (gut_g IS NULL OR gut_g BETWEEN 1 AND 5) AND (gut_u IS NULL OR gut_u BETWEEN 1 AND 5) AND (gut_t IS NULL OR gut_t BETWEEN 1 AND 5)),
+  CONSTRAINT internal_tickets_gut_all_or_none CHECK (
+    (gut_g IS NULL AND gut_u IS NULL AND gut_t IS NULL) OR (gut_g IS NOT NULL AND gut_u IS NOT NULL AND gut_t IS NOT NULL)),
   -- Full-text search (Agente de IA, search_internal_tickets) — ver
   -- comentário equivalente em public.tickets.
   search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('portuguese', coalesce(title, '') || ' ' || coalesce(description, ''))) STORED
@@ -2443,6 +2457,12 @@ INSERT INTO public.config_statuses (label, color, scope, is_closed, sort_order) 
 ('Concluído', 'bg-emerald-100 text-emerald-700', 'internal_ticket', true, 4)
 ON CONFLICT (label, scope) DO NOTHING;
 
+-- Relógio do GUT: Em Espera pausa; Homologação e Resolvido pausam e saem do ranking.
+UPDATE public.config_statuses SET dev_wait_mode = 'pause'
+ WHERE scope = 'internal_ticket' AND parent_status_id IS NULL AND label = 'Em Espera';
+UPDATE public.config_statuses SET dev_wait_mode = 'exclude'
+ WHERE scope = 'internal_ticket' AND parent_status_id IS NULL AND label IN ('Homologação', 'Resolvido');
+
 INSERT INTO public.config_statuses (label, color, scope, is_closed, sort_order, parent_status_id)
 SELECT s.label, 'bg-teal-50 text-teal-700', 'internal_ticket', false, s.ord, p.id
   FROM (VALUES ('Aguardando Publicação', 0), ('Aguardando Data de Hotfix', 1)) AS s(label, ord)
@@ -2737,6 +2757,35 @@ AS $$
      AND rp.role IN ('Administrador', 'Equipe', 'Time Interno')
    GROUP BY cust.at
 $$;
+
+-- Histórico do GUT do ticket interno (migrations/internal_ticket_gut.sql) —
+-- somente-inserção: gatilhos barram UPDATE, DELETE e TRUNCATE.
+CREATE TABLE IF NOT EXISTS public.internal_ticket_gut_history (
+  id UUID PRIMARY KEY DEFAULT md5(random()::text || clock_timestamp()::text)::uuid,
+  internal_ticket_id TEXT NOT NULL,
+  actor_id UUID,
+  actor_name TEXT,
+  old_g SMALLINT, old_u SMALLINT, old_t SMALLINT,
+  new_g SMALLINT, new_u SMALLINT, new_t SMALLINT,
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_internal_ticket_gut_history_ticket
+  ON public.internal_ticket_gut_history (internal_ticket_id, created_at);
+CREATE OR REPLACE FUNCTION public.fn_internal_ticket_gut_history_immutable() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'internal_ticket_gut_history é somente-inserção: % não é permitido', TG_OP;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_internal_ticket_gut_history_no_change ON public.internal_ticket_gut_history;
+CREATE TRIGGER trg_internal_ticket_gut_history_no_change
+  BEFORE UPDATE OR DELETE ON public.internal_ticket_gut_history
+  FOR EACH ROW EXECUTE FUNCTION public.fn_internal_ticket_gut_history_immutable();
+DROP TRIGGER IF EXISTS trg_internal_ticket_gut_history_no_truncate ON public.internal_ticket_gut_history;
+CREATE TRIGGER trg_internal_ticket_gut_history_no_truncate
+  BEFORE TRUNCATE ON public.internal_ticket_gut_history
+  FOR EACH STATEMENT EXECUTE FUNCTION public.fn_internal_ticket_gut_history_immutable();
 
 -- Tempo por status e sub-status do ticket interno (migrations/internal_ticket_status_periods.sql).
 -- Gatilho em internal_tickets grava um trecho por (status, sub-status, fila).

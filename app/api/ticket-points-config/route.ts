@@ -64,11 +64,12 @@ export async function PUT(request: NextRequest) {
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    // Sem a permissão do ranking, só a regra do ticket interno é gravada; o resto volta como estava.
+    // Sem a permissão do ranking, só as regras do ticket interno (regra de 2
+    // dias e parâmetros do GUT) são gravadas; o resto volta como estava.
     let aGravar = parsed.value;
     if (!podeRanking) {
       const atual = await getTicketConfig();
-      aGravar = { ...atual.config, interno: parsed.value.interno };
+      aGravar = { ...atual.config, interno: parsed.value.interno, gut: parsed.value.gut };
     }
     const saved = await saveTicketConfig(aGravar, { id: actor!.id, name: actor!.name ?? 'Usuário' });
     return NextResponse.json({ config: saved.config, updatedAt: saved.updatedAt, isDefault: saved.isDefault });

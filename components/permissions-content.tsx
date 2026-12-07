@@ -83,11 +83,12 @@ const permissionGroups = [
       { id: Permission.INTERNAL_TICKETS_VIEW, label: 'Visualizar ticket interno', desc: 'Permite ver tickets de operação interna da própria equipe — também libera a chave "Tickets Internos" no Dashboard Geral e em Meus Chamados' },
       { id: Permission.INTERNAL_TICKETS_EDIT, label: 'Criar/Editar ticket interno', desc: 'Permite criar tickets internos e editar os existentes' },
       { id: Permission.INTERNAL_TICKETS_VIEW_ALL, label: 'Ver de todas as equipes', desc: 'Sem isso, só vê tickets internos da(s) própria(s) equipe(s) — use para Suporte/Administração' },
-      { id: Permission.INTERNAL_QUEUE_PRIORITY, label: 'Prioridade máxima na fila (ticket interno)', desc: 'Marca ou desmarca um ticket interno como prioridade máxima da fila: ele fica no topo e destacado em Todos os Chamados, Meus Chamados e Dashboard' },
+      // "Prioridade máxima na fila" saiu em 2026-12-04: a matriz GUT ordena a fila (decisão do usuário).
+      { id: Permission.INTERNAL_GUT_MANAGE, label: 'Definir GUT (ticket interno)', desc: 'Define, altera e remove as notas de Gravidade, Urgência e Tendência que ordenam a fila do desenvolvimento dentro de cada nível de estrela. Quem não tem só vê as notas, a pontuação e a posição' },
       { id: Permission.INTERNAL_LINKED_TICKETS, label: 'Chamados vinculados (ticket interno)', desc: 'Mostra a aba "Chamados Vinculados" dentro do ticket interno, para ver qual chamado ele atende e vincular ou desvincular por ali' },
       { id: Permission.INTERNAL_STATUSES_MANAGE, label: 'Criar e editar status de ticket interno', desc: 'Cria, renomeia, muda a cor, exclui e reordena os status e sub-status de ticket interno (Configurações > Geral > Ticket interno > Gestão de Status). Não vale para status de chamado' },
       { id: Permission.INTERNAL_QUEUES_MANAGE, label: 'Configurar filas de ticket interno', desc: 'Cria, renomeia, ativa/desativa e exclui as filas de ticket interno e escolhe os membros de cada uma (Configurações > Filas de Ticket Interno)' },
-      { id: Permission.INTERNAL_RULES_CONFIG, label: 'Configurar regras do ticket interno', desc: 'Altera a regra de 2 dias (estrelas mínimas e dias úteis) em Configurações > Pontuação do Ranking' },
+      { id: Permission.INTERNAL_RULES_CONFIG, label: 'Configurar regras do ticket interno', desc: 'Altera a regra de 2 dias (estrelas mínimas e dias úteis) e os parâmetros do GUT (carência, fator, teto, nota provisória e faixas de sugestão) em Configurações > Pontuação do Ranking' },
       { id: Permission.INTERNAL_QA_OVERRIDE, label: 'Desmarcar Reprovação de QA/Ambiente', desc: 'Qualquer um com "Criar/Editar ticket interno" pode MARCAR "Reprovação de QA" e "Ambiente reprovado" — só quem tem esta permissão pode DESMARCAR depois de marcado' },
     ]
   },

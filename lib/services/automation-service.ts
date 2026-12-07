@@ -1,6 +1,6 @@
 import { query } from '../db';
 import { isClosedTicketStatus } from '../ticket-status';
-import { htmlToWhatsAppText } from '../utils';
+import { htmlToWhatsAppText, ticketHeadline } from '../utils';
 import { AUTOMATION_EVENTS, renderTemplate } from '../automation-events';
 import { PyvonService } from './pyvon-service';
 import { EmailService } from './email-service';
@@ -594,7 +594,8 @@ async function notifyAssigneeByEmail(ticket: TicketRow): Promise<void> {
   `.trim();
   const html = wrapEmailHtml({ bodyHtml, ctaUrl: link, ctaLabel: 'Abrir chamado' });
 
-  await EmailService.send(assignee.email, `Chamado ${ticketLabel} atribuído a você — SSX Desk`, html);
+  // Nome do chamado na frente, número no fim (2026-12-07, pedido do usuário).
+  await EmailService.send(assignee.email, `Chamado atribuído a você: ${ticketHeadline(ticket.title, ticketLabel)}`, html);
 }
 
 async function handleStatusChange(oldTicket: TicketRow, newTicket: TicketRow): Promise<void> {
