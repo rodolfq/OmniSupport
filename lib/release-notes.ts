@@ -258,6 +258,24 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Sistema mais rápido',
     description: 'Meus Chamados e a lista de conversas do chat passaram a carregar só o que cada pessoa precisa, em vez de baixar tudo e filtrar no navegador. Isso deixava o sistema lento para todos em horário de pico.',
   },
+  {
+    seq: 26,
+    date: '2026-12-08',
+    area: 'Tickets Internos',
+    kind: 'melhoria',
+    title: 'GUT conta dias úteis pela virada do dia e vale em mais filas',
+    description: 'A espera do GUT passou a contar um dia útil a cada virada de dia (meia-noite) de segunda a sexta: um ticket que chegou na segunda à tarde já tem 1 dia útil na terça de manhã. O GUT também passou a valer em todas as filas de ticket interno, inclusive Hardware e Infra, menos as de Suporte. Em Configurações > Filas de Ticket Interno, a opção agora se chama "Participa do GUT". A aba Tempo por status do ticket ganhou a coluna Dias úteis, com a mesma conta.',
+    permission: Permission.INTERNAL_TICKETS_VIEW,
+  },
+  {
+    seq: 27,
+    date: '2026-12-08',
+    area: 'Tickets Internos',
+    kind: 'melhoria',
+    title: 'Editar os anexos de uma nota já enviada',
+    description: 'Ao editar uma nota sua no histórico do ticket interno, agora dá para remover anexos (no X ao lado de cada um) e anexar arquivos novos pelo botão "Anexar arquivo". Imagem colada ou arrastada durante a edição também vira anexo.',
+    permission: Permission.INTERNAL_TICKETS_VIEW,
+  },
 ];
 
 /** Maior seq existente — teto do "já vi" gravado pelo servidor. */

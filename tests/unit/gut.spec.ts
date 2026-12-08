@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   DEFAULT_GUT_CONFIG, GutConfig, parseGutInput, gutScore, ageBonus, suggestedStarsForGut,
-  weekdayMsBetween, DAY_MS, computeDevWait, DevWaitInput, parseQueueMoveNote,
+  weekdayMsBetween, weekdayMidnightsBetween, DAY_MS, computeDevWait, DevWaitInput, parseQueueMoveNote,
   rankTickets, RankInput, scoreTicket, explainPriority, positionLabel,
 } from '../../lib/gut';
 
@@ -130,6 +130,27 @@ test.describe('espera no desenvolvimento', () => {
     expect(r.businessDays).toBe(8);
   });
 
+  test('conta pela virada de dia (00h), não por 24h corridas', () => {
+    // seg 15h -> ter 10h: 19h corridas, mas já virou para terça = 1.
+    expect(weekdayMidnightsBetween(brt('2026-12-07T15:39:00'), brt('2026-12-08T10:00:00'))).toBe(1);
+    // mesmo dia = 0.
+    expect(weekdayMidnightsBetween(brt('2026-12-07T08:00:00'), brt('2026-12-07T23:59:00'))).toBe(0);
+    // sex 17h -> seg 9h: só a virada para segunda conta.
+    expect(weekdayMidnightsBetween(brt('2026-12-04T17:00:00'), brt('2026-12-07T09:00:00'))).toBe(1);
+    // fim de semana inteiro sem chegar a segunda = 0.
+    expect(weekdayMidnightsBetween(brt('2026-12-05T10:00:00'), brt('2026-12-06T23:00:00'))).toBe(0);
+    const r = computeDevWait(baseWait({
+      createdAt: brt('2026-12-07T10:50:00'),
+      now: brt('2026-12-08T09:40:00'),
+      currentQueueId: DEV,
+      periods: [
+        { status: 'Novo', subStatus: null, queueId: SUP, startedAt: brt('2026-12-07T10:50:00'), endedAt: brt('2026-12-07T15:39:00') },
+        { status: 'Em Andamento', subStatus: null, queueId: DEV, startedAt: brt('2026-12-07T15:39:00'), endedAt: null },
+      ],
+    }));
+    expect(r.businessDays).toBe(1);
+  });
+
   test('nunca chegou ao desenvolvimento: sem espera', () => {
     const r = computeDevWait(baseWait({
       currentQueueId: SUP,
@@ -154,7 +175,7 @@ test.describe('ordem da fila', () => {
     const s = scoreTicket(item({ id: 'a', number: 1, gut: { g: 2, u: 2, t: 2 }, businessDays: 63 }), cfg);
     expect(s.priority).toBe(66);
     expect(explainPriority({ ...s, gut: { g: 2, u: 2, t: 2 }, businessDays: 63 }, cfg))
-      .toBe('Prioridade 66 = GUT 8 (G2 · U2 · T2) + 58 pela espera (63 dias úteis no desenvolvimento)');
+      .toBe('Prioridade 66 = GUT 8 (G2 · U2 · T2) + 58 pela espera (63 dias úteis na fila)');
     expect(positionLabel(2, 10, 2)).toBe('2º de 10 em 2 estrelas');
   });
 

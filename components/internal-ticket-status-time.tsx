@@ -20,7 +20,10 @@ interface StatusPeriod {
   sinceDeploy: boolean;
   seconds: number;
   businessMinutes: number;
+  businessDays?: number;
 }
+
+const formatDays = (d: number) => (d === 1 ? '1 dia útil' : `${d} dias úteis`);
 
 export function formatDuration(seconds: number): string {
   const totalMin = Math.floor(seconds / 60);
@@ -74,12 +77,13 @@ export function InternalTicketStatusTime({ internalTicketId }: { internalTicketI
 
   // Soma por status › sub-status (um status pode ter várias passagens).
   const totals = useMemo(() => {
-    const map = new Map<string, { label: string; seconds: number; businessMinutes: number; passagens: number; atual: boolean; parcial: boolean }>();
+    const map = new Map<string, { label: string; seconds: number; businessMinutes: number; businessDays: number; passagens: number; atual: boolean; parcial: boolean }>();
     for (const p of periods) {
       const label = statusLabel(p);
-      const cur = map.get(label) ?? { label, seconds: 0, businessMinutes: 0, passagens: 0, atual: false, parcial: false };
+      const cur = map.get(label) ?? { label, seconds: 0, businessMinutes: 0, businessDays: 0, passagens: 0, atual: false, parcial: false };
       cur.seconds += p.seconds;
       cur.businessMinutes += p.businessMinutes;
+      cur.businessDays += p.businessDays ?? 0;
       cur.passagens += 1;
       if (!p.endedAt) cur.atual = true;
       if (p.sinceDeploy) cur.parcial = true;
@@ -110,7 +114,8 @@ export function InternalTicketStatusTime({ internalTicketId }: { internalTicketI
     <div className="space-y-5">
       <p className="text-[11px] text-[var(--text-tertiary)]">
         <strong className="text-[var(--text-secondary)]">Corrido</strong>: 24h por dia, inclusive noite e fim de semana.{' '}
-        <strong className="text-[var(--text-secondary)]">Útil</strong>: só das 08h às 18h, de segunda a sexta. O status atual conta até agora.
+        <strong className="text-[var(--text-secondary)]">Útil</strong>: só das 08h às 18h, de segunda a sexta.{' '}
+        <strong className="text-[var(--text-secondary)]">Dias úteis</strong>: quantas vezes o dia virou (00h) para um dia de segunda a sexta — mesma conta do GUT. O status atual conta até agora.
       </p>
 
       <div>
@@ -122,6 +127,7 @@ export function InternalTicketStatusTime({ internalTicketId }: { internalTicketI
                 <th className="text-left py-2 pr-3">Status</th>
                 <th className="text-right py-2 pr-3">Corrido</th>
                 <th className="text-right py-2 pr-3">Útil</th>
+                <th className="text-right py-2 pr-3 whitespace-nowrap">Dias úteis</th>
                 <th className="text-right py-2">Passagens</th>
               </tr>
             </thead>
@@ -134,6 +140,7 @@ export function InternalTicketStatusTime({ internalTicketId }: { internalTicketI
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums text-[var(--text-secondary)]">{t.parcial ? '≥ ' : ''}{formatDuration(t.seconds)}</td>
                   <td className="py-2 pr-3 text-right tabular-nums text-[var(--text-secondary)]">{t.parcial ? '≥ ' : ''}{formatBusinessMinutes(t.businessMinutes)}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-[var(--text-secondary)]">{t.parcial ? '≥ ' : ''}{t.businessDays}</td>
                   <td className="py-2 text-right tabular-nums text-[var(--text-secondary)]">{t.passagens}</td>
                 </tr>
               ))}
@@ -169,7 +176,7 @@ export function InternalTicketStatusTime({ internalTicketId }: { internalTicketI
               </div>
               <div className="text-right shrink-0">
                 <p className="text-xs font-bold tabular-nums text-[var(--text-secondary)]">{formatDuration(p.seconds)} <span className="font-medium text-[var(--text-tertiary)]">corrido</span></p>
-                <p className="text-[10px] tabular-nums text-[var(--text-tertiary)]">{formatBusinessMinutes(p.businessMinutes)} útil</p>
+                <p className="text-[10px] tabular-nums text-[var(--text-tertiary)]">{formatBusinessMinutes(p.businessMinutes)} útil · {formatDays(p.businessDays ?? 0)}</p>
               </div>
             </li>
           ))}

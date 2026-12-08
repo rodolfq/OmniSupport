@@ -225,6 +225,10 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  // Anexos da nota em edição (2026-12-08): remover os que já existiam e anexar novos.
+  const [editingAttachments, setEditingAttachments] = useState<Attachment[]>([]);
+  const [isUploadingEdit, setIsUploadingEdit] = useState(false);
+  const editFileInputRef = React.useRef<HTMLInputElement>(null);
   const [messageToDelete, setMessageToDelete] = useState<Message | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [ticket, setTicket] = useState<InternalTicketWithExtras | null>(() => creating ? ({
@@ -1025,22 +1029,53 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
     setEditingMessageId(m.id);
     setEditingText(m.text || '');
     editingTextRef.current = m.text || '';
+    setEditingAttachments((m.attachments || []) as Attachment[]);
+  };
+
+  const cancelEditMessage = () => {
+    setEditingMessageId(null);
+    setEditingText('');
+    setEditingAttachments([]);
+  };
+
+  // Mesmo caminho do anexo da nota nova (upload de verdade, mesmo limite).
+  const addEditAttachments = async (selected: File[]) => {
+    if (selected.length === 0) return;
+    const existingBytes = editingAttachments.reduce((sum, a) => sum + (a.size || 0), 0);
+    const { accepted: files, rejected } = splitAttachmentsByBudget(selected, existingBytes);
+    rejected.forEach(file => toast.error(`${file.name} excede o limite de ${MAX_ATTACHMENT_TOTAL_LABEL} por envio.`));
+    if (files.length === 0) { if (editFileInputRef.current) editFileInputRef.current.value = ''; return; }
+    setIsUploadingEdit(true);
+    try {
+      for (const file of files) {
+        try {
+          const attachment = await uploadAttachment(file);
+          setEditingAttachments(prev => [...prev, attachment]);
+        } catch { toast.error(`Erro ao fazer upload de ${file.name}`); }
+      }
+    } finally {
+      setIsUploadingEdit(false);
+      if (editFileInputRef.current) editFileInputRef.current.value = '';
+    }
   };
 
   const handleSaveEdit = async () => {
-    if (!editingMessageId || isSavingEdit) return;
+    if (!editingMessageId || isSavingEdit || isUploadingEdit) return;
     setIsSavingEdit(true);
     try {
       const res = await fetch('/api/internal-tickets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'edit-message', messageId: editingMessageId, text: editingTextRef.current })
+        body: JSON.stringify({ action: 'edit-message', messageId: editingMessageId, text: editingTextRef.current, attachments: editingAttachments })
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error || 'Erro ao editar a nota.');
-      setMessages(prev => prev.map(m => (m.id === editingMessageId ? { ...m, text: body?.text ?? editingTextRef.current } : m)));
+      setMessages(prev => prev.map(m => (m.id === editingMessageId
+        ? { ...m, text: body?.text ?? editingTextRef.current, attachments: Array.isArray(body?.attachments) ? body.attachments : editingAttachments }
+        : m)));
       setEditingMessageId(null);
       setEditingText('');
+      setEditingAttachments([]);
       if (!body?.unchanged) toast.success('Nota editada');
     } catch (error: any) {
       toast.error(error?.message || 'Erro ao editar a nota.');
@@ -1170,7 +1205,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       if (showLinkTicketModal) { setShowLinkTicketModal(false); return; }
       if (copyPickerFor) { setCopyPickerFor(null); return; }
       if (messageToDelete) { setMessageToDelete(null); return; }
-      if (editingMessageId) { setEditingMessageId(null); setEditingText(''); return; }
+      if (editingMessageId) { cancelEditMessage(); return; }
       handleRequestClose();
     };
     document.addEventListener('keydown', handleKeyDown);
@@ -2090,11 +2125,46 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                       </div>
                       {editingMessageId === msg.id ? (
                         <div className="space-y-2">
-                          <RichEditor toolbar="basic" content={editingText} onChange={onEditDraft} minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} />
+                          <RichEditor toolbar="basic" content={editingText} onChange={onEditDraft} minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} onPasteImages={(files) => { addEditAttachments(files); }} />
+                          {/* Anexos da nota: remover os atuais e anexar novos (2026-12-08). */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {editingAttachments.map(att => (
+                              <div key={att.id} className="flex items-center gap-1 px-2 py-1 bg-[var(--surface-pill)] rounded-lg text-[10px] text-[var(--text-secondary)]">
+                                <Paperclip size={10} />
+                                <span className="truncate max-w-[160px]" title={att.name}>{att.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingAttachments(prev => prev.filter(a => a.id !== att.id))}
+                                  disabled={isSavingEdit}
+                                  title="Remover anexo"
+                                  aria-label={`Remover ${att.name}`}
+                                  className="text-[var(--text-danger)] disabled:opacity-50"
+                                >
+                                  <X size={10} />
+                                </button>
+                              </div>
+                            ))}
+                            <input
+                              ref={editFileInputRef}
+                              type="file"
+                              multiple
+                              className="hidden"
+                              onChange={e => addEditAttachments(Array.from(e.target.files || []))}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => editFileInputRef.current?.click()}
+                              disabled={isSavingEdit || isUploadingEdit}
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border border-dashed border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-pill)] disabled:opacity-50"
+                            >
+                              {isUploadingEdit ? <Loader2 size={10} className="animate-spin" /> : <Paperclip size={10} />}
+                              {isUploadingEdit ? 'Enviando...' : 'Anexar arquivo'}
+                            </button>
+                          </div>
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => { setEditingMessageId(null); setEditingText(''); }}
+                              onClick={cancelEditMessage}
                               disabled={isSavingEdit}
                               className="px-3 py-1 rounded-lg text-xs font-bold border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-pill)] disabled:opacity-50"
                             >
@@ -2103,7 +2173,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                             <button
                               type="button"
                               onClick={handleSaveEdit}
-                              disabled={isSavingEdit}
+                              disabled={isSavingEdit || isUploadingEdit}
                               className="px-3 py-1 rounded-lg text-xs font-bold bg-[var(--accent-warning-hover)] text-white hover:opacity-90 disabled:opacity-50 flex items-center gap-1"
                             >
                               {isSavingEdit && <Loader2 size={12} className="animate-spin" />} Salvar

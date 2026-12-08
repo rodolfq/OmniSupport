@@ -164,7 +164,7 @@ export function GutPanel({ ticketUuid, info, history, available, canEdit, onSave
         </div>
       )}
       {info && !info.inRanking && (
-        <p className="text-[11px] text-[var(--text-tertiary)]">Fora da fila do desenvolvimento agora: não entra no ranking.</p>
+        <p className="text-[11px] text-[var(--text-tertiary)]">A fila deste ticket não participa do GUT: não entra no ranking.</p>
       )}
 
       {info?.suggestedStars !== null && info?.suggestedStars !== undefined && current && (
@@ -180,7 +180,7 @@ export function GutPanel({ ticketUuid, info, history, available, canEdit, onSave
           {current && (
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                Motivo {reasonRequired ? '(obrigatório ao baixar a nota de um ticket que já está no desenvolvimento)' : info?.inRanking ? '(opcional ao subir; obrigatório para baixar ou remover)' : '(opcional)'}
+                Motivo {reasonRequired ? '(obrigatório ao baixar a nota de um ticket que já está numa fila do GUT)' : info?.inRanking ? '(opcional ao subir; obrigatório para baixar ou remover)' : '(opcional)'}
               </span>
               <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} maxLength={1000}
                 className="rounded-lg border border-[var(--border-default)] bg-[var(--surface-card)] px-2 py-1.5 text-xs text-[var(--text-primary)]" />
@@ -190,7 +190,7 @@ export function GutPanel({ ticketUuid, info, history, available, canEdit, onSave
           <div className="flex flex-wrap items-center justify-between gap-2">
             {current ? (
               <button type="button" disabled={saving || (!!info?.inRanking && !reason.trim())}
-                title={info?.inRanking && !reason.trim() ? 'Informe o motivo para remover o GUT de um ticket que está no desenvolvimento' : undefined}
+                title={info?.inRanking && !reason.trim() ? 'Informe o motivo para remover o GUT de um ticket que está numa fila do GUT' : undefined}
                 onClick={() => send(null)}
                 className="inline-flex items-center gap-1 text-xs font-bold text-[var(--text-danger)] hover:underline disabled:opacity-50">
                 <Trash2 size={12} aria-hidden /> Remover GUT
@@ -258,7 +258,7 @@ export function GutRankBadge({ info, compact = false, className }: { info?: GutR
   if (info.gut) lines.push(`GUT ${info.gutScore} = G${info.gut.g} × U${info.gut.u} × T${info.gut.t}`);
   else if (showNoGut) lines.push(`Sem GUT: entra na fila com a nota provisória ${info.baseScore}`);
   if (info.inRanking) lines.push(info.explanation);
-  else if (showScore) lines.push('Fora da fila do desenvolvimento agora — sem posição.');
+  else if (showScore) lines.push('Fila sem GUT agora — sem posição.');
   const title = lines.join('\n');
 
   const size = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]';

@@ -155,6 +155,25 @@ export function weekdayMsBetween(from: Date, to: Date): number {
   return total;
 }
 
+// Dias úteis pela VIRADA DE DIA (2026-12-08, pedido do usuário): quantas
+// meias-noites (00h de Brasília) que abrem um dia de semana caem no intervalo
+// (from, to]. Chegou segunda 15h e hoje é terça 10h = 1 dia útil (antes eram
+// 0, porque contava blocos de 24h corridas). Sexta 17h a segunda 9h = 1 (só a
+// virada para segunda conta). Intervalos encostados não contam a mesma
+// meia-noite duas vezes: ela pertence a quem termina nela.
+export function weekdayMidnightsBetween(from: Date, to: Date): number {
+  const a = from.getTime() - BRT_OFFSET_MS;
+  const b = to.getTime() - BRT_OFFSET_MS;
+  if (!(b > a)) return 0;
+  let m = Math.floor(a / DAY_MS) * DAY_MS + DAY_MS; // 1ª meia-noite depois de "from"
+  let count = 0;
+  for (; m <= b; m += DAY_MS) {
+    const dow = new Date(m).getUTCDay();
+    if (dow >= 1 && dow <= 5) count++;
+  }
+  return count;
+}
+
 // Como cada status trata o relógio da espera (config_statuses.dev_wait_mode):
 //  'count'   — conta (padrão);
 //  'pause'   — para o relógio, o ticket continua no ranking (Em Espera);
@@ -195,7 +214,7 @@ export interface DevWaitInput {
 export interface DevWaitResult {
   arrivalAt: Date | null;  // 1ª chegada a uma fila de desenvolvimento
   estimated: boolean;      // chegada = data de abertura, sem prova
-  businessDays: number;    // dias úteis inteiros contando para a espera
+  businessDays: number;    // viradas de dia útil (00h) enquanto a espera contava
 }
 
 interface Segment { start: Date; end: Date; dev: boolean; mode: DevWaitMode }
@@ -234,12 +253,12 @@ export function computeDevWait(input: DevWaitInput): DevWaitResult {
   if (!first) return { arrivalAt: null, estimated: false, businessDays: 0 };
 
   const estimated = first.start.getTime() === createdAt.getTime() && createdAt < input.queueHistorySince;
-  let counted = 0;
+  let days = 0;
   for (const s of segments) {
     if (s.start < first.start || !s.dev || s.mode !== 'count') continue;
-    counted += weekdayMsBetween(s.start, s.end);
+    days += weekdayMidnightsBetween(s.start, s.end);
   }
-  return { arrivalAt: first.start, estimated, businessDays: Math.floor(counted / DAY_MS) };
+  return { arrivalAt: first.start, estimated, businessDays: days };
 }
 
 // "Alterações realizadas\nSuporte → Desenvolvimento - Web (Fila)" → {from, to}.
@@ -323,13 +342,13 @@ function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 }
 
-// "Prioridade 66 = GUT 8 (G2 · U2 · T2) + 58 pela espera (63 dias úteis no desenvolvimento)"
+// "Prioridade 66 = GUT 8 (G2 · U2 · T2) + 58 pela espera (63 dias úteis na fila)"
 export function explainPriority(r: RankScore & { gut: GutScores | null; businessDays: number; estimated?: boolean }, cfg: GutConfig): string {
   const base = r.gut
     ? `GUT ${fmt(r.baseScore)} (${gutBreakdown(r.gut)})`
     : `nota provisória ${fmt(r.baseScore)} (sem GUT)`;
   const dias = r.businessDays === 1 ? '1 dia útil' : `${r.businessDays} dias úteis`;
-  let espera = `${fmt(r.bonus)} pela espera (${dias} no desenvolvimento`;
+  let espera = `${fmt(r.bonus)} pela espera (${dias} na fila`;
   if (r.bonus === 0 && r.businessDays <= cfg.carenciaDias) espera += `, dentro da carência de ${cfg.carenciaDias}`;
   else if (r.bonus >= cfg.tetoBonus) espera += `, no teto de ${fmt(cfg.tetoBonus)}`;
   espera += ')';

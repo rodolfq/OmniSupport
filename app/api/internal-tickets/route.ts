@@ -1,11 +1,12 @@
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, pool } from '@/lib/db';
 import { verifyJWT } from '@/lib/jwt';
 import { computeInternalTicketSla } from '@/lib/sla';
-import { persistAttachments, externalizeInlineImages } from '@/lib/services/attachment-storage';
+import { persistAttachments, externalizeInlineImages, ATTACHMENT_URL_PREFIX } from '@/lib/services/attachment-storage';
 import { getActorEffectivePermissions } from '@/lib/server-auth';
 import { getTicketConfig } from '@/lib/services/ticket-points-service';
-import { Permission } from '@/lib/types';
+import { Permission, Attachment } from '@/lib/types';
 import { logAudit } from '@/lib/audit-log';
 import { ticketPriorityToStars, cascadePriorityFromInternalTicket, reconcilePriorityOnLink } from '@/lib/services/priority-sync-service';
 import { queueInternalTicketChangeEmail } from '@/lib/services/internal-ticket-notifications';
@@ -14,7 +15,7 @@ import { formatChangeMessage, FieldChange } from '@/lib/ticket-diff';
 import { loadQueueStatusRule, statusErrorForRule, initialStatusForRule } from '@/lib/services/internal-queue-status-rules';
 import { changedCategories, CHANGE_COMPARE_COLUMNS } from '@/lib/services/email-notification-prefs-service';
 import { unaccentCol, likeTerm } from '@/lib/sql-unaccent';
-import { parseGutInput, gutScore, gutBreakdown, GutScores } from '@/lib/gut';
+import { parseGutInput, gutScore, gutBreakdown, GutScores, weekdayMidnightsBetween } from '@/lib/gut';
 import { getRankingForRows, sortRowsByRanking, getRankingForTicket, getGutHistory, isInDevelopmentNow, gutFromRow } from '@/lib/services/internal-ticket-ranking';
 
 // Rota dos tickets internos — criada para tirar o InternalTicketService do
@@ -619,6 +620,7 @@ export async function GET(request: NextRequest) {
           `SELECT p.status, p.sub_status, p.started_at, p.ended_at, p.since_deploy,
                   q.name AS queue_name,
                   EXTRACT(EPOCH FROM (COALESCE(p.ended_at, now()) - p.started_at)) AS seconds,
+                  COALESCE(p.ended_at, now()) AS effective_end,
                   public.ticket_business_minutes(p.started_at, COALESCE(p.ended_at, now())) AS business_minutes
              FROM public.internal_ticket_status_periods p
              LEFT JOIN public.internal_ticket_queues q ON q.id = p.queue_id
@@ -637,6 +639,8 @@ export async function GET(request: NextRequest) {
             sinceDeploy: !!r.since_deploy,
             seconds: Math.max(0, Math.round(Number(r.seconds) || 0)),
             businessMinutes: Math.max(0, Math.round(Number(r.business_minutes) || 0)),
+            // Dias úteis pela virada de dia (00h de Brasília), a mesma regra do GUT (2026-12-08).
+            businessDays: weekdayMidnightsBetween(new Date(r.started_at), new Date(r.effective_end)),
           })),
         });
       } catch (err: any) {
@@ -1248,7 +1252,7 @@ export async function POST(request: NextRequest) {
       const lowering = !!before && (next === null || gutScore(next) < gutScore(before));
       if (lowering && !motivo && (await isInDevelopmentNow(cur))) {
         return NextResponse.json({
-          error: 'Informe o motivo: baixar ou remover o GUT de um ticket que já está no desenvolvimento exige justificativa.',
+          error: 'Informe o motivo: baixar ou remover o GUT de um ticket que já está numa fila do GUT exige justificativa.',
           code: 'gut_reason_required'
         }, { status: 400 });
       }
@@ -1393,13 +1397,51 @@ export async function POST(request: NextRequest) {
       const newText: string = await externalizeInlineImages(typeof text === 'string' ? text : '');
       const plain = newText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
       const hasImage = /<img\b/i.test(newText);
-      const hasAttachments = Array.isArray(msg.attachments_data) && msg.attachments_data.length > 0;
-      if (!plain && !hasImage && !hasAttachments) {
+
+      // Anexos (2026-12-08, pedido do usuário): `attachments` é opcional —
+      // ausente mantém os anexos como estão. Anexo que já era da nota fica como
+      // estava gravado (o navegador não reescreve nome/URL); anexo novo precisa
+      // ter vindo do upload do sistema (URL em /api/files/, ou data: URL, que
+      // vai pro disco aqui). Link externo qualquer é recusado. O arquivo
+      // removido continua no volume (não há índice de arquivos; ver
+      // attachment-storage.ts), só deixa de aparecer na nota.
+      const oldAttachments: Attachment[] = Array.isArray(msg.attachments_data) ? msg.attachments_data : [];
+      let newAttachments: Attachment[] = oldAttachments;
+      if (Array.isArray(body.attachments)) {
+        const oldById = new Map(oldAttachments.map(a => [String(a.id), a]));
+        const kept: Attachment[] = [];
+        for (const raw of body.attachments.slice(0, 50)) {
+          if (!raw || typeof raw !== 'object') continue;
+          const existing = oldById.get(String(raw.id));
+          if (existing) { kept.push(existing); continue; }
+          const url = typeof raw.url === 'string' ? raw.url : '';
+          if (!url.startsWith(ATTACHMENT_URL_PREFIX) && !url.startsWith('data:')) {
+            return NextResponse.json({ error: 'Anexo inválido: envie o arquivo pelo botão de anexar.' }, { status: 400 });
+          }
+          kept.push({
+            id: String(raw.id || randomUUID()),
+            name: String(raw.name || 'arquivo').slice(0, 255),
+            type: String(raw.type || 'application/octet-stream').slice(0, 255),
+            url,
+            size: Number(raw.size) || 0,
+            ...(typeof raw.playbackUrl === 'string' && raw.playbackUrl.startsWith(ATTACHMENT_URL_PREFIX) ? { playbackUrl: raw.playbackUrl } : {}),
+          });
+        }
+        newAttachments = await persistAttachments(kept);
+      }
+      const attachmentsChanged = JSON.stringify(newAttachments.map(a => String(a.id))) !== JSON.stringify(oldAttachments.map(a => String(a.id)));
+
+      if (!plain && !hasImage && newAttachments.length === 0) {
         return NextResponse.json({ error: 'A nota não pode ficar vazia — para remover, apague a mensagem.' }, { status: 400 });
       }
-      if (newText === msg.content) return NextResponse.json({ success: true, text: newText, unchanged: true });
+      if (newText === msg.content && !attachmentsChanged) {
+        return NextResponse.json({ success: true, text: newText, attachments: oldAttachments, unchanged: true });
+      }
 
-      await query('UPDATE public.internal_ticket_messages SET content = $1 WHERE id = $2', [newText, msg.id]);
+      await query(
+        'UPDATE public.internal_ticket_messages SET content = $1, attachments_data = $2::jsonb WHERE id = $3',
+        [newText, JSON.stringify(newAttachments), msg.id]
+      );
       // Quem passou a ser marcado nesta edição vira seguidor e é avisado; quem
       // já estava marcado antes não recebe o aviso de novo.
       const jaMarcados = new Set(extractMentionIds(msg.content));
@@ -1421,10 +1463,14 @@ export async function POST(request: NextRequest) {
         changes: {
           mensagemEditada: msg.id,
           antes: String(msg.content || '').slice(0, 20000),
-          depois: newText.slice(0, 20000)
+          depois: newText.slice(0, 20000),
+          ...(attachmentsChanged ? {
+            anexosAntes: oldAttachments.map(a => a.name),
+            anexosDepois: newAttachments.map(a => a.name),
+          } : {})
         }
       });
-      return NextResponse.json({ success: true, text: newText });
+      return NextResponse.json({ success: true, text: newText, attachments: newAttachments });
     }
 
     if (action === 'delete-message') {

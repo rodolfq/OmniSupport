@@ -1605,7 +1605,7 @@ CREATE TABLE public.internal_ticket_queues (
   member_ids UUID[] NOT NULL DEFAULT '{}',
   is_active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  is_development BOOLEAN NOT NULL DEFAULT false, -- fila "do desenvolvimento": entra no ranking GUT (migrations/internal_ticket_gut.sql)
+  is_development BOOLEAN NOT NULL DEFAULT false, -- "Participa do GUT": entra no ranking GUT (migrations/internal_ticket_gut.sql; desde 2026-12-08 todas menos as de suporte, migrations/internal_ticket_gut_all_queues.sql)
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
