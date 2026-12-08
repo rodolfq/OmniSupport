@@ -1654,6 +1654,7 @@ CREATE TABLE public.internal_tickets (
   qa_rejected BOOLEAN NOT NULL DEFAULT false, -- Reprovação de QA (manual, sem pontuação)
   late_delivery BOOLEAN NOT NULL DEFAULT false, -- Atraso na entrega: resolvido depois do prazo (horas úteis)
   environment_rejected BOOLEAN NOT NULL DEFAULT false, -- Ambiente reprovado (manual, sem pontuação; migrations/internal_ticket_environment_rejected.sql)
+  not_a_bug BOOLEAN NOT NULL DEFAULT false, -- "Não é um bug" (manual, sem pontuação; migrations/internal_ticket_not_a_bug.sql)
   -- Chave de idempotência contra duplo clique/retry na criação (2026-11-16,
   -- migrations/internal_ticket_creation_request_id.sql) — ver o INSERT em
   -- app/api/internal-tickets/route.ts (action=save). NULL em todo INSERT que

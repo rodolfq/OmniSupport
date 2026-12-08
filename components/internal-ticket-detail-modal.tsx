@@ -383,6 +383,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   const [formSubStatus, setFormSubStatus] = useState<string | null>(null);
   const [formQaRejected, setFormQaRejected] = useState(false);
   const [formEnvironmentRejected, setFormEnvironmentRejected] = useState(false);
+  const [formNotABug, setFormNotABug] = useState(false);
   const [formTags, setFormTags] = useState('');
   const [formExpectedPublish, setFormExpectedPublish] = useState('');
   const [formHotfixId, setFormHotfixId] = useState('');
@@ -576,6 +577,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
         resolvedAt: data.resolved_at ?? null,
         qaRejected: !!data.qa_rejected,
         environmentRejected: !!data.environment_rejected,
+        notABug: !!data.not_a_bug,
         devDeadline: detail.devDeadline ?? null,
         lateDelivery: !!data.late_delivery,
         assigneeName: detail.assigneeName,
@@ -593,6 +595,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       setFormSubStatus(data.sub_status || null);
       setFormQaRejected(!!data.qa_rejected);
       setFormEnvironmentRejected(!!data.environment_rejected);
+      setFormNotABug(!!data.not_a_bug);
       setFormTags((data.tags || []).join(', '));
       setFormExpectedPublish(toDateOnly(data.expected_publish_date));
       setFormHotfixId(data.hotfix_id || '');
@@ -712,7 +715,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // Desfecho/Hotfix/estrelas não gravava até o próximo Salvar, e fechar o
   // ticket antes perdia a troca.
   const handleUpdateTicket = async (overrides: Partial<{
-    status: string; assigneeId: string; subStatus: string | null; qaRejected: boolean; environmentRejected: boolean;
+    status: string; assigneeId: string; subStatus: string | null; qaRejected: boolean; environmentRejected: boolean; notABug: boolean;
     title: string; description: string; teamId: string; queueId: string; priority: number; hotfixId: string; expectedPublish: string;
     effortId: string; outcomeId: string;
   }> = {}) => {
@@ -725,6 +728,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       if ('assigneeId' in overrides) setFormAssignee(overrides.assigneeId || '');
       if ('qaRejected' in overrides) setFormQaRejected(!!overrides.qaRejected);
       if ('environmentRejected' in overrides) setFormEnvironmentRejected(!!overrides.environmentRejected);
+      if ('notABug' in overrides) setFormNotABug(!!overrides.notABug);
       if ('title' in overrides) setFormTitle(overrides.title ?? '');
       if ('description' in overrides) setFormDescription(overrides.description ?? '');
       if ('teamId' in overrides) setFormTeam(overrides.teamId ?? '');
@@ -740,6 +744,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
     const nextSubStatus = 'subStatus' in overrides ? (overrides.subStatus ?? null) : formSubStatus;
     const nextQaRejected = 'qaRejected' in overrides ? !!overrides.qaRejected : formQaRejected;
     const nextEnvironmentRejected = 'environmentRejected' in overrides ? !!overrides.environmentRejected : formEnvironmentRejected;
+    const nextNotABug = 'notABug' in overrides ? !!overrides.notABug : formNotABug;
     const nextAssignee = 'assigneeId' in overrides ? (overrides.assigneeId || '') : formAssignee;
     const fTitle = 'title' in overrides ? (overrides.title ?? '') : formTitle;
     const fDescription = 'description' in overrides ? (overrides.description ?? '') : formDescription;
@@ -770,6 +775,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       (nextSubStatus ?? null) === (ticket.subStatus ?? null) &&
       nextQaRejected === !!ticket.qaRejected &&
       nextEnvironmentRejected === !!ticket.environmentRejected &&
+      nextNotABug === !!ticket.notABug &&
       nextAssignee === (ticket.assigneeId || '') &&
       fTeam === (ticket.teamId || '') &&
       fQueue === (ticket.internalQueueId || '') &&
@@ -837,6 +843,9 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       const outcomeName = (id: string) => id ? (outcomes.find(o => o.id === id)?.label || 'removido') : 'Não classificado';
       changes.push({ label: 'Desfecho', from: outcomeName(ticket.outcomeId || ''), to: outcomeName(fOutcomeId) });
     }
+    if (nextNotABug !== !!ticket.notABug) {
+      changes.push({ label: 'Não é um bug', from: ticket.notABug ? 'Sim' : 'Não', to: nextNotABug ? 'Sim' : 'Não' });
+    }
     // Edição de descrição é registrada, mas não vira mensagem no feed —
     // só entra na aba Histórico ('system_log', filtrado do feed principal).
     const descriptionChanged = fDescription !== ticket.description;
@@ -864,6 +873,8 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
             subStatus: nextSubStatus,
             qaRejected: nextQaRejected,
             environmentRejected: nextEnvironmentRejected,
+            // Só quando muda: banco sem a migration não quebra as outras gravações.
+            ...(nextNotABug !== !!ticket.notABug ? { notABug: nextNotABug } : {}),
             tags,
             slaLimit: slaIso,
             expectedPublishDate: expectedPublishIso,
@@ -893,7 +904,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       setFormExpectedPublish(fExpectedPublish);
       setFormEffortId(fEffortId);
       setFormOutcomeId(fOutcomeId);
-      setTicket(prev => prev ? { ...prev, status: nextStatus as InternalTicketWithExtras['status'], assigneeId: nextAssignee, tags, teamId: fTeam, internalQueueId: fQueue || null, priority: fPriority, title: fTitle, slaLimit: slaIso, expectedPublishDate: expectedPublishIso, hotfixId: fHotfixId || null, effortId: fEffortId || null, outcomeId: fOutcomeId || null, description: fDescription, subStatus: nextSubStatus, qaRejected: nextQaRejected, environmentRejected: nextEnvironmentRejected } : prev);
+      setTicket(prev => prev ? { ...prev, status: nextStatus as InternalTicketWithExtras['status'], assigneeId: nextAssignee, tags, teamId: fTeam, internalQueueId: fQueue || null, priority: fPriority, title: fTitle, slaLimit: slaIso, expectedPublishDate: expectedPublishIso, hotfixId: fHotfixId || null, effortId: fEffortId || null, outcomeId: fOutcomeId || null, description: fDescription, subStatus: nextSubStatus, qaRejected: nextQaRejected, environmentRejected: nextEnvironmentRejected, notABug: nextNotABug } : prev);
       if (Array.isArray(updateBody?.messages)) setMessages(updateBody.messages);
       else if (logEntries.length > 0) loadMessages();
       toast.success('Ticket atualizado');
@@ -981,6 +992,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       if (formExpectedPublish) extras.expectedPublishDate = new Date(`${formExpectedPublish}T00:00:00`).toISOString();
       if (formQaRejected) extras.qaRejected = true;
       if (formEnvironmentRejected) extras.environmentRejected = true;
+      if (formNotABug) extras.notABug = true;
       if (Object.keys(extras).length > 0) {
         const res = await fetch('/api/internal-tickets', {
           method: 'POST',
@@ -1704,6 +1716,19 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                       <option key={o.id} value={o.id}>{o.label}{o.isArchived ? ' (arquivado)' : ''}</option>
                     ))}
                   </StyledSelect>
+                </div>
+                {/* "Não é um bug" (2026-12-08): marcação manual, sem efeito em prioridade, GUT ou SLA. */}
+                <div className="flex items-start gap-4">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)] w-24 pt-0.5">Bug</span>
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none text-sm font-bold text-[var(--text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={formNotABug}
+                      onChange={e => { const next = e.target.checked; setFormNotABug(next); handleUpdateTicket({ notABug: next }); }}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    Não é um bug
+                  </label>
                 </div>
                 {/* Prioridade / Vencimento são só CONSULTA — não têm um
                     <select>/<input> de edição direta (Prioridade muda por

@@ -1,10 +1,15 @@
 import { Ticket } from './types';
 
-export async function fetchAllTickets(signal?: AbortSignal, options?: { includeClosed?: boolean }): Promise<Ticket[]> {
+export async function fetchAllTickets(signal?: AbortSignal, options?: { includeClosed?: boolean; mine?: boolean }): Promise<Ticket[]> {
   let remoteTickets: Ticket[] = [];
   
   try {
-    const url = options?.includeClosed ? '/api/tickets?includeClosed=true' : '/api/tickets';
+    const qs = new URLSearchParams();
+    if (options?.includeClosed) qs.set('includeClosed', 'true');
+    // mine: só os atribuídos a quem pede (equipe). Cliente/Funcionário já vêm
+    // limitados à própria empresa pelo servidor.
+    if (options?.mine) qs.set('mine', '1');
+    const url = qs.toString() ? `/api/tickets?${qs}` : '/api/tickets';
     const res = await fetch(url, { signal });
     if (res.ok) {
       remoteTickets = await res.json();

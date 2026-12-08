@@ -475,6 +475,7 @@ export interface InternalTicket {
   gutRanking?: import('@/lib/gut').GutRankingInfo | null;   // posição/pontuação calculadas pelo servidor (listas)
   resolvedAt?: string | null;     // Entrega Real: primeira vez que virou Resolvido
   qaRejected?: boolean;           // Reprovação de QA (manual, sem pontuação)
+  notABug?: boolean;              // "Não é um bug" (manual, sem pontuação; 2026-12-08)
   lateDelivery?: boolean;         // Atraso na entrega: resolvido depois do prazo
   environmentRejected?: boolean;  // Ambiente reprovado (manual, sem pontuacao)
   // Prazo do Desenvolvimento: N dias uteis desde a criacao (regra do ticket interno). So vem no detalhe.

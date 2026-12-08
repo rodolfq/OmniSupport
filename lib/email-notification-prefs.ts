@@ -48,7 +48,7 @@ export const EMAIL_PREF_GROUPS: { title: string; items: { key: EmailPrefKey; lab
       { key: 'internal_classification', label: 'Esforço e desfecho', desc: 'A classificação de esforço ou de desfecho mudou.' },
       // 'internal_top_priority' saiu da tela em 2026-12-04: a marcação "Prioridade máxima na fila"
       // foi substituída pela matriz GUT. A chave continua no tipo para não quebrar preferências salvas.
-      { key: 'internal_other', label: 'Outras alterações', desc: 'Marcadores, vencimento, publicação prevista e reprovações de QA/ambiente.' },
+      { key: 'internal_other', label: 'Outras alterações', desc: 'Marcadores, vencimento, publicação prevista, reprovações de QA/ambiente e "Não é um bug".' },
     ],
   },
 ];

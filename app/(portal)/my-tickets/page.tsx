@@ -301,7 +301,11 @@ export default function MyTicketsPage() {
     // nenhum chegando na memória do cliente pra quem só tem Tickets
     // Internos.
     if (!canSeeTickets) { setAllTickets([]); return []; }
-    const all = await fetchAllTickets(undefined, { includeClosed: true });
+    // Equipe (exceto Administrador, que vê tudo aqui) pede ao servidor só os
+    // atribuídos a si — antes vinha a tabela inteira (11 MB) para filtrar
+    // abaixo (2026-12-08, lentidão em produção). O filtro abaixo continua.
+    const onlyMine = currentUser.role === UserRole.SUPPORT || currentUser.role === UserRole.INTERNAL;
+    const all = await fetchAllTickets(undefined, { includeClosed: true, mine: onlyMine });
 
     // OUTSIDE_QUEUE_VIEW ("Central de Atendimento") saiu daqui de propósito:
     // é permissão de atender a FILA DE CHAT do WhatsApp (/chat-management),

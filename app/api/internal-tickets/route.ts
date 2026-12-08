@@ -64,6 +64,7 @@ function toInternalTicket(row: any, parentTicketId?: string) {
     resolvedAt: row.resolved_at ?? null,
     qaRejected: !!row.qa_rejected,
     environmentRejected: !!row.environment_rejected,
+    notABug: !!row.not_a_bug,
     lateDelivery: !!row.late_delivery
   };
 }
@@ -1077,7 +1078,9 @@ export async function POST(request: NextRequest) {
         outcomeId: 'outcome_id',
         subStatus: 'sub_status',
         qaRejected: 'qa_rejected',
-        environmentRejected: 'environment_rejected'
+        environmentRejected: 'environment_rejected',
+        // A tela só manda quando muda (banco sem a migration continua salvando o resto).
+        notABug: 'not_a_bug'
       };
       const ARRAY_FIELDS = new Set(['tags']);
 
@@ -1285,6 +1288,8 @@ export async function POST(request: NextRequest) {
           reason: motivo || null
         }
       });
+      // Sem e-mail nem aviso no sininho de propósito (decisão do usuário,
+      // 2026-12-08): troca de GUT não notifica ninguém; fica só no histórico do GUT.
       return NextResponse.json({ success: true, gut: next });
     }
 

@@ -232,6 +232,32 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Coluna "Criador" na lista de tickets internos',
     description: 'Na visualização em lista (tabela) de Todos os Chamados > Tickets Internos, uma nova coluna mostra quem abriu cada ticket, ao lado do responsável. A exportação em PDF/XLS também passou a trazer o criador.',
   },
+  {
+    seq: 23,
+    date: '2026-12-08',
+    area: 'Tickets Internos',
+    kind: 'novidade',
+    title: 'Marcação "Não é um bug"',
+    description: 'O ticket interno ganhou a caixa "Não é um bug", logo abaixo de Desfecho. Ela fica registrada no histórico do ticket e não muda prioridade, GUT nem prazo.',
+    permission: Permission.INTERNAL_TICKETS_VIEW,
+  },
+  {
+    seq: 24,
+    date: '2026-12-08',
+    area: 'Chamados',
+    kind: 'correcao',
+    title: 'Lista de Todos os Chamados ajustada a telas menores',
+    description: 'Na visualização em lista de Todos os Chamados (chamados e tickets internos), as colunas não se espremem nem quebram mais em telas menores. Títulos, nomes de cliente e de fila longos aparecem cortados com reticências (passe o mouse para ver o texto inteiro), e quando não cabe tudo a lista rola para o lado.',
+    permission: [Permission.TICKETS_READ, Permission.INTERNAL_TICKETS_VIEW],
+  },
+  {
+    seq: 25,
+    date: '2026-12-08',
+    area: 'Geral',
+    kind: 'correcao',
+    title: 'Sistema mais rápido',
+    description: 'Meus Chamados e a lista de conversas do chat passaram a carregar só o que cada pessoa precisa, em vez de baixar tudo e filtrar no navegador. Isso deixava o sistema lento para todos em horário de pico.',
+  },
 ];
 
 /** Maior seq existente — teto do "já vi" gravado pelo servidor. */

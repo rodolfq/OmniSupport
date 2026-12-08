@@ -85,6 +85,11 @@ export async function GET(request: NextRequest) {
   const id = searchParams.get('id');
   const action = searchParams.get('action');
   const includeClosed = searchParams.get('includeClosed') === 'true';
+  // mine=1 (Meus Chamados da equipe, 2026-12-08 — lentidão em produção): só os
+  // chamados atribuídos a quem pede. Antes a tela baixava a tabela INTEIRA
+  // (11 MB por abertura) e filtrava no navegador; montar esse JSON travava o
+  // processo por segundos e atrasava todas as outras requisições.
+  const onlyMine = searchParams.get('mine') === '1';
 
   // middleware.ts já garante um JWT válido pra chegar até aqui, mas não
   // resolve QUEM é — sem isso a rota servia dado de qualquer chamado pra
@@ -459,6 +464,8 @@ export async function GET(request: NextRequest) {
       if (isCompanyScopedActor(actor) && data.company_id !== actor.company_id) {
         return NextResponse.json({ error: 'Você não tem permissão para ver este chamado.' }, { status: 403 });
       }
+      // search_vector (índice de busca, texto inteiro do chamado) não serve à tela.
+      delete data.search_vector;
       return NextResponse.json({
         ...data,
         ticketId: data.number,
@@ -509,6 +516,9 @@ export async function GET(request: NextRequest) {
       if (isCompanyScopedActor(actor)) {
         params.push(actor.company_id);
         whereParts.push(`t.company_id = $${params.length}`);
+      } else if (onlyMine) {
+        params.push(actor.id);
+        whereParts.push(`t.assignee_id = $${params.length}`);
       }
       const whereClause = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : '';
       const ticketsRes = await query(
@@ -528,6 +538,9 @@ export async function GET(request: NextRequest) {
         customersRes.rows.forEach(c => customerMap.set(c.id, c.name));
       }
 
+      // search_vector (índice de busca com o texto inteiro) quase dobrava o
+      // tamanho da lista e nenhuma tela usa.
+      for (const row of ticketsRes.rows) delete row.search_vector;
       const tickets = ticketsRes.rows.map(t => ({
         ...t,
         ticketId: t.number,

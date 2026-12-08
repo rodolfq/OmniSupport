@@ -1498,11 +1498,16 @@ function TicketTable({
 }) {
   return (
     <div className="bg-[var(--surface-card)] rounded-2xl border border-[var(--border-default)] overflow-hidden">
-      <table className="w-full">
+      {/* Responsiva (2026-12-08): com 14 colunas a tabela espremia e quebrava as
+          colunas em telas menores. Agora tem largura mínima e rola na
+          horizontal; título e fila cortam com reticências (texto completo no
+          title). */}
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[1180px]">
         <thead className="bg-[var(--surface-card)]/50 border-b border-[var(--border-default)]">
           <tr>
             {onToggleSelect && (
-              <th className="px-4 py-3 w-10">
+              <th className="px-3 xl:px-4 py-3 w-10">
                 <button onClick={(e) => { e.stopPropagation(); onToggleSelectAll?.(); }} className="flex items-center justify-center">
                   {selectedIds && selectedIds.length === tickets.length && tickets.length > 0 ? (
                     <CheckSquare size={16} className="text-[var(--accent-text)]" />
@@ -1512,19 +1517,19 @@ function TicketTable({
                 </button>
               </th>
             )}
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Número</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Título</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Status</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Fila</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Prioridade</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap" title="Posição na fila do desenvolvimento (dentro da mesma estrela) e nota GUT">GUT / Posição</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Responsável</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Criador</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">SLA</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Entrega real do desenvolvimento</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">QA</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]">Atraso</th>
-            <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)]"><MessageCircle size={12} /></th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Número</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Título</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Status</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Fila</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Prioridade</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap" title="Posição na fila do desenvolvimento (dentro da mesma estrela) e nota GUT">GUT / Posição</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Responsável</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Criador</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">SLA</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap" title="Entrega real do desenvolvimento">Entrega real</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">QA</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap">Atraso</th>
+            <th className="px-3 xl:px-4 py-3 text-left text-[10px] font-semibold uppercase text-[var(--text-tertiary)] whitespace-nowrap"><MessageCircle size={12} /></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--border-default)]">
@@ -1536,26 +1541,26 @@ function TicketTable({
             return (
               <tr key={it.id} className={cn("hover:bg-[var(--surface-card)]/50 transition-colors cursor-pointer group", isSelected && "bg-[var(--accent)]/5")} onClick={() => onEdit(it)}>
                 {onToggleSelect && (
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-3 xl:px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <button onClick={() => onToggleSelect(it.uuid!)} className="flex items-center justify-center">
                       {isSelected ? <CheckSquare size={16} className="text-[var(--accent-text)]" /> : <Square size={16} className="text-[var(--text-tertiary)]" />}
                     </button>
                   </td>
                 )}
-                <td className="px-4 py-3">
+                <td className="px-3 xl:px-4 py-3">
                   <div className="flex items-center gap-2">
                     <span className="w-1 h-4 rounded-full shrink-0" style={{ backgroundColor: statusMeta.accent }} />
                     <span className="text-[10px] font-semibold text-[var(--text-warning)] whitespace-nowrap">{it.id?.startsWith("int-") ? it.id : `#${it.internalTicketNumber?.toString().padStart(4, "0")}`}</span>
                   </div>
                 </td>
-                <td className="px-4 py-3 text-sm font-bold text-[var(--text-primary)] group-hover:text-[var(--text-warning)] transition-colors max-w-xs truncate">
+                <td className="px-3 xl:px-4 py-3 text-sm font-bold text-[var(--text-primary)] group-hover:text-[var(--text-warning)] transition-colors min-w-[200px] max-w-[220px] xl:max-w-xs truncate" title={it.title}>
                   <div className="flex items-center gap-1.5">
                     <UnreadDot show={!!unreadByTicket[it.uuid || '']} />
                     <span className="truncate">{it.title}</span>
                   </div>
                 </td>
-                <td className="px-4 py-3">
-                  <span className={cn("text-[10px] font-semibold px-2 py-1 rounded-full uppercase flex items-center gap-1 w-fit", statusMeta.color)}>
+                <td className="px-3 xl:px-4 py-3">
+                  <span className={cn("text-[10px] font-semibold px-2 py-1 rounded-full uppercase flex items-center gap-1 w-fit whitespace-nowrap", statusMeta.color)}>
                     <span className={cn("w-1.5 h-1.5 rounded-full", statusMeta.dot)} />
                     {statusMeta.label}
                   </span>
@@ -1563,14 +1568,14 @@ function TicketTable({
                     <span className="block mt-1 text-[10px] text-[var(--text-tertiary)]">{it.subStatus}</span>
                   )}
                 </td>
-                <td className="px-4 py-3">
-                  <span className={cn("text-[10px] font-semibold px-2 py-1 rounded-full uppercase", teamOpt.color)}>
+                <td className="px-3 xl:px-4 py-3">
+                  <span title={teamOpt.label} className={cn("inline-block max-w-[160px] xl:max-w-[220px] truncate align-middle text-[10px] font-semibold px-2 py-1 rounded-full uppercase whitespace-nowrap", teamOpt.color)}>
                     {teamOpt.label}
                   </span>
                 </td>
-                <td className="px-4 py-3"><PriorityBars priority={it.priority || 1} /></td>
-                <td className="px-4 py-3">{it.gutRanking && (it.gutRanking.inRanking || it.gutRanking.gutScore !== null) ? <GutRankBadge info={it.gutRanking} /> :<span className="text-[10px] text-[var(--text-tertiary)]">-</span>}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 xl:px-4 py-3"><PriorityBars priority={it.priority || 1} /></td>
+                <td className="px-3 xl:px-4 py-3">{it.gutRanking && (it.gutRanking.inRanking || it.gutRanking.gutScore !== null) ? <GutRankBadge info={it.gutRanking} /> :<span className="text-[10px] text-[var(--text-tertiary)]">-</span>}</td>
+                <td className="px-3 xl:px-4 py-3">
                   {/* Mesma troca inline da visão em cards — a tabela é a visão
                       padrão da tela, então era justamente onde mais faltava. */}
                   {onReassign ? (
@@ -1589,7 +1594,7 @@ function TicketTable({
                     </div>
                   )}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 xl:px-4 py-3">
                   {it.creatorName ? (
                     <div className="flex items-center gap-2" title={`Aberto por ${it.creatorName}`}>
                       <Avatar name={it.creatorName} avatarThumbUrl={it.creatorAvatarThumbUrl} size={20} />
@@ -1599,26 +1604,26 @@ function TicketTable({
                     <span className="text-[10px] text-[var(--text-tertiary)]">-</span>
                   )}
                 </td>
-                <td className={cn("px-4 py-3 text-[10px] font-bold whitespace-nowrap",
+                <td className={cn("px-3 xl:px-4 py-3 text-[10px] font-bold whitespace-nowrap",
                   it.slaRemaining === "Expirado" ? "text-[var(--text-danger)]" : "text-[var(--text-secondary)]")}>
                   {it.slaRemaining || "-"}
                 </td>
-                <td className="px-4 py-3 text-[10px] font-bold whitespace-nowrap text-[var(--text-secondary)]">
+                <td className="px-3 xl:px-4 py-3 text-[10px] font-bold whitespace-nowrap text-[var(--text-secondary)]">
                   {it.resolvedAt ? new Date(it.resolvedAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "-"}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 xl:px-4 py-3">
                   {it.qaRejected ? (
                     <span className="text-[10px] font-semibold px-2 py-1 rounded-full uppercase bg-[var(--surface-danger)] text-[var(--text-danger)] whitespace-nowrap">Reprovado</span>
                   ) : "-"}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 xl:px-4 py-3">
                   {!it.resolvedAt ? "-" : it.lateDelivery ? (
                     <span className="text-[10px] font-semibold px-2 py-1 rounded-full uppercase bg-[var(--surface-danger)] text-[var(--text-danger)] whitespace-nowrap">Com atraso</span>
                   ) : (
                     <span className="text-[10px] font-semibold px-2 py-1 rounded-full uppercase bg-[var(--surface-success)] text-[var(--text-success)] whitespace-nowrap">No prazo</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-sm text-[var(--text-tertiary)]">
+                <td className="px-3 xl:px-4 py-3 text-sm text-[var(--text-tertiary)]">
                   {it.commentCount ? (
                     <span className="flex items-center gap-1 text-[10px] font-bold"><MessageCircle size={11} />{it.commentCount}</span>
                   ) : "-"}
@@ -1628,6 +1633,7 @@ function TicketTable({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

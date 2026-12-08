@@ -135,6 +135,16 @@ export async function GET(request: NextRequest) {
       // imagem em base64) a cada polling do widget de chat. Exceção: enquanto a janela
       // da pesquisa de satisfação estiver aberta, a sessão fechada ainda precisa expor
       // a mensagem de encerramento (e uma eventual resposta "1"/"0") no widget.
+      //
+      // Widget (openOnly=1, 2026-12-08 — lentidão em produção): as conversas
+      // encerradas na janela da pesquisa (até 24h) eram ~95% de cada resposta
+      // (83 encerradas x 13 abertas, ~1,1 MB), mandadas a TODO analista a cada
+      // recarga — 6,5 GB num dia. A lista do analista nem mostra conversa
+      // encerrada; as mensagens dela só servem ao cliente dono (responder a
+      // pesquisa) e ao responsável (que pode estar com ela aberta logo depois
+      // de finalizar). Para os demais, a sessão vem sem mensagens. A Central
+      // (sem openOnly) continua recebendo tudo, como antes.
+      const surveyViewer = openOnly ? await getCurrentActionUser() : null;
       const messagesRes = await query(
         `SELECT m.*, COALESCE(r.reactions, '[]'::json) AS reactions
          FROM public.chat_messages m
@@ -145,8 +155,10 @@ export async function GET(request: NextRequest) {
            WHERE mr.message_id = m.id
          ) r ON true
          WHERE s.status != 'closed'
-            OR (s.awaiting_survey_until IS NOT NULL AND s.awaiting_survey_until > NOW())
-         ORDER BY m.created_at ASC`
+            OR (s.awaiting_survey_until IS NOT NULL AND s.awaiting_survey_until > NOW()
+                AND ($1::uuid IS NULL OR s.customer_id = $1::uuid OR s.assignee_id = $1::uuid))
+         ORDER BY m.created_at ASC`,
+        [openOnly ? (surveyViewer?.id ?? '00000000-0000-0000-0000-000000000000') : null]
       );
 
       const messagesBySession = new Map<string, any[]>();

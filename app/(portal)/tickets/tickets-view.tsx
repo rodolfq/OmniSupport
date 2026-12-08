@@ -145,7 +145,7 @@ function SortableHeader({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "px-6 py-5 text-[10px] font-semibold uppercase text-[var(--text-tertiary)] tracking-widest transition-colors",
+        "px-3 xl:px-6 py-4 xl:py-5 text-[10px] font-semibold uppercase text-[var(--text-tertiary)] tracking-widest transition-colors whitespace-nowrap",
         column.sortable && "cursor-pointer hover:text-[var(--accent-text)]",
         isDragging && "bg-[var(--surface-card)] shadow-lg opacity-80",
       )}
@@ -876,7 +876,7 @@ export function TicketsView({
         // ID column - checkbox is rendered separately in the row
         const chip = getInternalChip(ticket.id);
         return (
-          <td key="id" className="px-6 py-5">
+          <td key="id" className="px-3 xl:px-6 py-4 xl:py-5">
             <div className="flex items-center gap-2">
               <span className="font-mono text-[10px] font-semibold text-[var(--accent-text)] bg-[var(--accent)]/10 px-2 py-1 rounded">
                 #{ticket.ticketNumber ? String(ticket.ticketNumber).padStart(4, '0') : ticket.id.slice(0, 8)}
@@ -900,10 +900,10 @@ export function TicketsView({
       }
       case "title":
         return (
-          <td key="title" className="px-6 py-5">
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-[var(--text-primary)] text-[13px] italic whitespace-nowrap">
+          <td key="title" className="px-3 xl:px-6 py-4 xl:py-5">
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span title={ticket.title} className="font-bold text-[var(--text-primary)] text-[13px] italic whitespace-nowrap truncate max-w-[200px] lg:max-w-[280px] 2xl:max-w-[420px]">
                   {ticket.title}
                 </span>
                 {ticket.id === "ex-ticket-payment-error" && (
@@ -921,15 +921,15 @@ export function TicketsView({
       case "company":
         const company = companies.find((c) => c.id === ticket.companyId);
         return (
-          <td key="company" className="px-6 py-5">
-            <span className="text-sm font-bold text-[var(--text-secondary)]">
+          <td key="company" className="px-3 xl:px-6 py-4 xl:py-5">
+            <span title={company?.name || undefined} className="block text-sm font-bold text-[var(--text-secondary)] truncate max-w-[150px] xl:max-w-[220px]">
               {company?.name || "---"}
             </span>
           </td>
         );
       case "assignee":
         return (
-          <td key="assignee" className="px-6 py-5">
+          <td key="assignee" className="px-3 xl:px-6 py-4 xl:py-5">
             {/* Clicável: troca o responsável sem abrir o chamado.
                 "Dísponivel" (com o acento no lugar errado) virou
                 "Sem responsável", que é o que o campo vazio significa —
@@ -945,7 +945,7 @@ export function TicketsView({
         );
       case "status":
         return (
-          <td key="status" className="px-6 py-5">
+          <td key="status" className="px-3 xl:px-6 py-4 xl:py-5">
             <span
               className={cn(
                 "px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-tighter whitespace-nowrap",
@@ -967,7 +967,7 @@ export function TicketsView({
         );
       case "priority":
         return (
-          <td key="priority" className="px-6 py-5">
+          <td key="priority" className="px-3 xl:px-6 py-4 xl:py-5">
             <div className="flex items-center gap-0.5">
               {[1, 2, 3].map((star) => {
                 const priorityLabels = ["Baixa", "Média", "Alta", "Urgente"];
@@ -991,9 +991,9 @@ export function TicketsView({
       case "sla":
         const sla = getSLAStatus(ticket);
         return (
-          <td key="sla" className="px-6 py-5">
+          <td key="sla" className="px-3 xl:px-6 py-4 xl:py-5">
             <div className="flex flex-col">
-              <span className={cn("text-[10px] uppercase", sla.color)}>
+              <span className={cn("text-[10px] uppercase whitespace-nowrap", sla.color)}>
                 {sla.label}
               </span>
               {sla.isOverdue && (
@@ -1006,7 +1006,7 @@ export function TicketsView({
         );
       case "action":
         return (
-          <td key="action" className="px-6 py-5 text-right">
+          <td key="action" className="px-3 xl:px-6 py-4 xl:py-5 text-right">
             <div className="flex items-center justify-end gap-1">
               <button
                 type="button"
@@ -1418,10 +1418,10 @@ export function TicketsView({
           collisionDetection={closestCenter}
           onDragEnd={handleDragEnd}
         >
-          <table className="w-full text-left border-collapse min-w-[800px]">
+          <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="bg-[var(--surface-card)]/50 border-b border-[var(--border-default)]">
-                <th className="px-4 py-5 w-12">
+                <th className="px-3 xl:px-4 py-4 xl:py-5 w-12">
                   <button
                     onClick={toggleSelectAll}
                     className="p-1 hover:text-[var(--accent-text)] transition-colors"
@@ -1491,7 +1491,7 @@ export function TicketsView({
                       getSLAStatus(t).isOverdue && "bg-[var(--surface-danger)]/30",
                     )}
                   >
-                    <td className="px-4 py-5 w-12">
+                    <td className="px-3 xl:px-4 py-4 xl:py-5 w-12">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
