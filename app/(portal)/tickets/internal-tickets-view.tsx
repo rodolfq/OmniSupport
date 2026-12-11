@@ -29,7 +29,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { InternalQueuePicker, InternalQueueQuickFilter, internalQueueLabel, useVisibleInternalQueues } from "@/components/internal-queue-picker";
 import { useOpenInternalTicket } from "@/components/internal-ticket-modal-host";
-import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS } from '@/lib/kanban-layout';
+import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS, KANBAN_COLUMN_BODY_CLASS } from '@/lib/kanban-layout';
 import { useCollapsedKanbanColumns } from '@/hooks/use-collapsed-kanban-columns';
 import { KanbanCollapseButton, KanbanCollapsedColumn } from '@/components/kanban-collapse';
 import {
@@ -1726,7 +1726,7 @@ function KanbanColumn({ col, onEdit, assignableUsers = [], getAssignableUsersFor
       {/* Scroll por coluna (2026-11-11, pedido do usuário) — mesmo padrão do
           Kanban do Dashboard: rolar uma coluna longa não arrasta a tela toda.
           Altura pela janela (não fixa) pra aproveitar telas maiores. */}
-      <div className="p-3 space-y-2.5 min-h-[120px] max-h-[calc(100vh-16rem)] overflow-y-auto scrollbar-thin">
+      <div className={cn("p-3 space-y-2.5 min-h-[120px]", KANBAN_COLUMN_BODY_CLASS)}>
         {col.tickets.length === 0 ? (
           <div className={cn("text-center py-8 rounded-xl border-2 border-dashed transition-colors", isOver ? "border-[var(--text-warning-strong)]/40" : "border-[var(--border-default)]")}>
             <p className="text-[10px] text-[var(--text-tertiary)] font-medium uppercase tracking-wide">Arraste um card aqui</p>

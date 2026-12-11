@@ -21,3 +21,13 @@ export const KANBAN_BOARD_CLASS =
 // Largura aumentada em 2026-11-24 (pedido do usuário): 288px → 352px no
 // desktop, já que o quadro rola na horizontal e não precisa mais espremer.
 export const KANBAN_COLUMN_CLASS = 'shrink-0 w-[85vw] sm:w-80 lg:w-[22rem] snap-start';
+
+// Altura da área de cards de cada coluna (2026-12-11, pedido do usuário:
+// "aumentar consideravelmente, para ficar mais visível sem rolar a coluna").
+// Antes cada tela tinha a sua (440px no Dashboard, ~490px em Meus Chamados,
+// ~530px em Tickets Internos). Agora é uma só: a altura da janela menos o
+// cabeçalho, nunca abaixo de 1000px (subiu de 560px no mesmo dia: "precisa aumentar mais"). Só do md em diante — no celular a coluna
+// continua no tamanho do conteúdo (a página rola). Todos os Chamados não usa:
+// lá a coluna cresce com os cards e a página rola.
+export const KANBAN_COLUMN_BODY_CLASS =
+  'md:h-[clamp(1000px,calc(100dvh_-_80px),2400px)] md:overflow-y-auto';

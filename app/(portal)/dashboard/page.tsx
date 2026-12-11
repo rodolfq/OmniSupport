@@ -24,7 +24,7 @@ import { UnreadDot } from '@/components/notification-count-badge';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useOpenInternalTicket } from '@/components/internal-ticket-modal-host';
 import { InternalQueuePicker, internalQueueLabel, useVisibleInternalQueues } from '@/components/internal-queue-picker';
-import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS } from '@/lib/kanban-layout';
+import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS, KANBAN_COLUMN_BODY_CLASS } from '@/lib/kanban-layout';
 import { useCollapsedKanbanColumns } from '@/hooks/use-collapsed-kanban-columns';
 import { KanbanCollapseButton, KanbanCollapsedColumn } from '@/components/kanban-collapse';
 import {
@@ -1247,7 +1247,7 @@ function InternalDashboardKanbanColumn({ col, router, collapsed = false, onToggl
         <span className="text-[10px] font-bold text-[var(--text-tertiary)] ml-auto bg-[var(--surface-pill)] px-2 py-0.5 rounded-full">{col.tickets.length}</span>
         <KanbanCollapseButton label={col.label} onClick={onToggleCollapse} />
       </div>
-      <div className="p-3 space-y-2.5 min-h-[100px] max-h-[440px] overflow-y-auto">
+      <div className={cn("p-3 space-y-2.5 min-h-[100px]", KANBAN_COLUMN_BODY_CLASS)}>
         {col.tickets.length === 0 ? (
           <p className="text-center py-8 text-[10px] text-[var(--text-tertiary)] font-medium uppercase tracking-wide">
             {isOver ? 'Solte aqui' : 'Vazio'}
@@ -1635,18 +1635,11 @@ function DashboardTicketKanbanColumn({
           <KanbanCollapseButton label={title} onClick={onToggleCollapse} />
         </div>
       </div>
-      {/* Altura fixa por coluna (md+) em vez de crescer com a quantidade de
-          chamados — clamp() acompanha a tela do usuário (nunca menor que
-          420px nem maior que 800px) sem precisar recalcular via JS. Rola por
-          dentro (scrollbar já fina/minimalista por padrão, ver
-          app/globals.css) — no mobile continua no tamanho do conteúdo,
-          empilhado com o resto da página. Piso subiu de 280 pra 420px
-          (2026-09-23, pedido do usuário): no mínimo anterior só cabia ~1,5
-          card por vez. */}
+      {/* Altura da coluna: KANBAN_COLUMN_BODY_CLASS (lib/kanban-layout.ts), a mesma de todos os Kanbans. */}
       <div
         ref={setNodeRef}
         className={cn(
-          "rounded-2xl p-3 space-y-3 border border-dashed transition-all md:h-[clamp(420px,calc(100vh_-_420px),800px)] md:overflow-y-auto",
+          "rounded-2xl p-3 space-y-3 border border-dashed transition-all", KANBAN_COLUMN_BODY_CLASS,
           isOver ? "bg-[var(--surface-pill)] border-[var(--accent)]/40 ring-2 ring-[var(--accent)]/20" : "bg-[var(--surface-pill)]/50 border-[var(--border-default)]"
         )}
       >

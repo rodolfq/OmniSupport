@@ -356,6 +356,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     description: 'Ao clicar numa foto do ticket interno (anexo de nota, imagem colada numa nota ou na aba Anexos), o visualizador mostra todas as fotos e vídeos do ticket, inclusive os da descrição: dá para passar com as setas da tela ou do teclado, deslizando no celular ou pelas miniaturas, como no chat.',
     permission: Permission.INTERNAL_TICKETS_VIEW,
   },
+  {
+    seq: 37,
+    date: '2026-12-11',
+    area: 'Chamados',
+    kind: 'melhoria',
+    title: 'Colunas do Kanban mais altas',
+    description: 'As colunas dos quadros Kanban (Dashboard, Meus Chamados e Tickets Internos) ficaram bem mais altas, ocupando quase a altura da tela: cabem muito mais cards de uma vez, sem precisar rolar dentro da coluna.',
+  },
 ];
 
 /** Maior seq existente — teto do "já vi" gravado pelo servidor. */

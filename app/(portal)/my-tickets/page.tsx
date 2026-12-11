@@ -41,7 +41,7 @@ import { usePersistedViewMode } from '@/hooks/use-persisted-view-mode';
 import { findStatusColor } from '@/lib/status-colors';
 import { TicketExportButton } from '@/components/ticket-export-button';
 import type { ReportExportColumn } from '@/lib/export/table-export';
-import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS } from '@/lib/kanban-layout';
+import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS, KANBAN_COLUMN_BODY_CLASS } from '@/lib/kanban-layout';
 import { useCollapsedKanbanColumns } from '@/hooks/use-collapsed-kanban-columns';
 import { KanbanCollapseButton, KanbanCollapsedColumn } from '@/components/kanban-collapse';
 import {
@@ -924,7 +924,7 @@ export default function MyTicketsPage() {
                         </span>
                         <KanbanCollapseButton label={c.title} onClick={() => toggleCustomerCol(c.status)} />
                       </div>
-                      <div className="p-3 space-y-2.5 min-h-[120px] md:h-[clamp(280px,calc(100vh_-_460px),640px)] md:overflow-y-auto">
+                      <div className={cn("p-3 space-y-2.5 min-h-[120px]", KANBAN_COLUMN_BODY_CLASS)}>
                         {colTickets.length === 0 ? (
                           <div className="text-center py-8 rounded-xl border-2 border-dashed border-[var(--border-default)]">
                             <p className="text-[10px] text-[var(--text-tertiary)] font-medium uppercase tracking-wide">Nenhum chamado por aqui</p>
@@ -1249,7 +1249,7 @@ function StaffTicketKanbanColumn({
         </span>
         <KanbanCollapseButton label={col.label} onClick={onToggleCollapse} />
       </div>
-      <div className="p-3 space-y-2.5 min-h-[120px] md:h-[clamp(280px,calc(100vh_-_460px),640px)] md:overflow-y-auto">
+      <div className={cn("p-3 space-y-2.5 min-h-[120px]", KANBAN_COLUMN_BODY_CLASS)}>
         {col.tickets.length === 0 ? (
           <div className={cn("text-center py-8 rounded-xl border-2 border-dashed transition-colors", isOver ? "border-[var(--accent)]/40" : "border-[var(--border-default)]")}>
             <p className="text-[10px] text-[var(--text-tertiary)] font-medium uppercase tracking-wide">Arraste um card aqui</p>
