@@ -58,7 +58,7 @@ import { getCompanies } from '@/lib/services/company-service';
 import { getAnalysts, updateUserStatus } from '@/lib/services/user-actions-service';
 
 export default function ChatManagementPage() {
-  const { currentUser, setActiveOmniChatId, setIsOmniChatOpen, refreshTrigger, userStatus, hasPermission, setIsNewTicketModalOpen } = useApp();
+  const { currentUser, setActiveOmniChatId, setIsOmniChatOpen, refreshTrigger, triggerRefresh, userStatus, hasPermission, setIsNewTicketModalOpen } = useApp();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [statuses, setStatuses] = useState<AnalystStatus[]>([]);
   const [notes, setNotes] = useState<QuickNote[]>([]);
@@ -621,7 +621,11 @@ const handleDeleteNote = async () => {
     setIsBulkFinishing(false);
 
     setSelectedSessionIds(new Set());
-    refreshData();
+    // Com chamado criado, avisa as telas de chamados (nesta aba e nas outras)
+    // para recarregar (2026-12-09). triggerRefresh já recarrega esta tela
+    // também (efeito com refreshTrigger), então não chama refreshData junto.
+    if (successCount > 0) triggerRefresh();
+    else refreshData();
 
     // Tag é obrigatória pra encerrar: quem está sem ela fica de fora (nem chamado
     // é criado) e o analista é avisado de quais são — dá pra marcar a tag em cada

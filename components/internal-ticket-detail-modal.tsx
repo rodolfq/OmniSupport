@@ -12,6 +12,9 @@ import { cn, selectableOptions, htmlHasContent } from '@/lib/utils';
 import { PRIORITY_STAR_SLOTS, starsForPriorityLevel, priorityLevelAfterStarClick, priorityStarsTitle } from '@/lib/priority-stars';
 import { ChatAttachmentList } from '@/components/chat-attachment-list';
 import { HtmlComImagensAmpliaveis } from '@/components/html-com-imagens-ampliaveis';
+import { MediaGalleryProvider, useMediaGallery, inlineImagesFromHtml, galleryItem } from '@/components/media-gallery-context';
+import type { MediaGalleryItem } from '@/components/attachment-gallery';
+import { isImageAttachment, isVideoAttachment } from '@/lib/attachment-kind';
 import { UserAvatar } from '@/components/user-avatar';
 import {
   Paperclip,
@@ -191,6 +194,26 @@ const HISTORY_MIN_WIDTH = 320;
 const MAIN_MIN_WIDTH = 420;
 const historyWidthKey = (userId?: string) => `internal-ticket-history-width:${userId || 'anon'}`;
 
+// Item da aba Anexos: foto/vídeo abre na galeria do ticket (com navegação
+// entre todas as fotos); qualquer outro arquivo abre em outra aba, como antes.
+function AttachmentsTabItem({ attachment }: { attachment: Attachment }) {
+  const gallery = useMediaGallery();
+  const className = "flex w-full items-center gap-2 bg-[var(--surface-card)] rounded-lg p-3 border border-[var(--border-default)] hover:border-[var(--text-warning-strong)]/40 transition-all text-left";
+  const content = (
+    <>
+      {isImageAttachment(attachment)
+        ? <img src={attachment.url} alt="" className="h-8 w-8 rounded object-cover shrink-0" />
+        : <Paperclip size={14} className="text-[var(--text-tertiary)] shrink-0" />}
+      <span className="text-sm text-[var(--text-secondary)] truncate">{attachment.name}</span>
+      <span className="text-[10px] text-[var(--text-tertiary)] ml-auto shrink-0">{((attachment.size || 0) / 1024).toFixed(1)}KB</span>
+    </>
+  );
+  if (gallery && (isImageAttachment(attachment) || isVideoAttachment(attachment))) {
+    return <button type="button" onClick={() => gallery.open(attachment)} className={className}>{content}</button>;
+  }
+  return <a href={attachment.url} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>;
+}
+
 export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCreated }: {
   ticketRef: string;
   onClose: () => void;
@@ -208,7 +231,11 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   const canOverrideQaRejection = hasPermission(Permission.INTERNAL_QA_OVERRIDE);
   // Definir/alterar/remover o GUT: só internal:gut_manage (suporte). Para os
   // demais o controle de edição nem aparece — só leitura.
-  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE);
+  // A permissão do navegador é lida uma vez, ao abrir o portal; se o perfil
+  // ganhou a permissão do GUT depois, o servidor exigia o GUT com o campo
+  // escondido (2026-12-09). Com gut_required do servidor, o campo aparece.
+  const [gutRequiredByServer, setGutRequiredByServer] = useState(false);
+  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE) || gutRequiredByServer;
   // Apagar/editar mensagem do histórico (2026-11-12): sem permissão própria
   // (decisão do usuário: "permissões gerais") — vale pra quem já pode
   // escrever nota no ticket interno (internal:edit, exigido em todo POST da
@@ -505,6 +532,29 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   // B: nome do autor por id, montado uma vez — o histórico fazia uma busca na
   // lista de analistas por mensagem, a cada redesenho.
   const analystsById = useMemo(() => new Map(analysts.map(a => [a.id, a])), [analysts]);
+  // Galeria do ticket (2026-12-09): todas as fotos e vídeos do ticket, em
+  // ordem cronológica — imagens coladas na descrição, depois cada nota (da
+  // mais antiga para a mais nova) com as imagens coladas no texto e os
+  // anexos. Clicar em qualquer uma no histórico ou na aba Anexos abre o
+  // visualizador já nela, com setas para passar pelas outras.
+  const ticketMediaGallery = useMemo<MediaGalleryItem[]>(() => {
+    const items: MediaGalleryItem[] = [];
+    for (const img of inlineImagesFromHtml(ticket?.description)) {
+      items.push(galleryItem(img, 'Descrição', ticket?.createdAt));
+    }
+    const chronological = [...messages]
+      .filter(m => m.type !== 'system_log')
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    for (const m of chronological) {
+      const who = analystsById.get(m.senderId || '')?.name;
+      for (const img of inlineImagesFromHtml(m.text)) items.push(galleryItem(img, who, m.timestamp));
+      for (const att of m.attachments || []) {
+        if (!att?.url || !(isImageAttachment(att) || isVideoAttachment(att))) continue;
+        items.push(galleryItem(att, who, m.timestamp));
+      }
+    }
+    return items;
+  }, [messages, ticket?.description, ticket?.createdAt, analystsById]);
   // "Concluído" é configurável (config_statuses, scope internal_ticket), então
   // a checagem usa a lista carregada em vez de comparar com rótulo fixo.
   const needsClassification = useMemo(
@@ -1015,6 +1065,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
       else onClose();
     } catch (error: any) {
       console.error('Erro ao criar ticket interno:', error);
+      if (error?.code === 'gut_required') setGutRequiredByServer(true);
       toast.error(error?.message || 'Erro ao criar o ticket interno.');
       // Mantém createRequestIdRef: um reenvio depois de erro é o MESMO
       // clique lógico, e o servidor deduplica por esse id caso a 1ª chamada
@@ -1937,15 +1988,15 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                       <p className="text-xs text-[var(--text-tertiary)]">Nenhum anexo</p>
                     </div>
                   ) : (
+                    <MediaGalleryProvider items={ticketMediaGallery}>
                     <div className="space-y-2 max-h-96 overflow-y-auto">
                       {allAttachments.map((att) => (
-                        <a key={att.id} href={att.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 bg-[var(--surface-card)] rounded-lg p-3 border border-[var(--border-default)] hover:border-[var(--text-warning-strong)]/40 transition-all">
-                          <Paperclip size={14} className="text-[var(--text-tertiary)]" />
-                          <span className="text-sm text-[var(--text-secondary)] truncate">{att.name}</span>
-                          <span className="text-[10px] text-[var(--text-tertiary)] ml-auto">{(att.size / 1024).toFixed(1)}KB</span>
-                        </a>
+                        // Foto/vídeo abre na galeria do ticket (2026-12-09);
+                        // os demais arquivos continuam abrindo em outra aba.
+                        <AttachmentsTabItem key={att.id} attachment={att} />
                       ))}
                     </div>
+                    </MediaGalleryProvider>
                   );
                 })()}
               </div>
@@ -2062,6 +2113,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                 </div>
               </div>
             ) : (
+              <MediaGalleryProvider items={ticketMediaGallery}>
               <div className="space-y-3">
                 {visibleMessages.map((msg) => {
                   const isSystem = msg.type === 'system';
@@ -2199,6 +2251,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                   );
                 })}
               </div>
+              </MediaGalleryProvider>
             );
             })()}
           </div>

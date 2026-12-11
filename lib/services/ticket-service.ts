@@ -218,7 +218,9 @@ export class InternalTicketService {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      throw new Error(body?.error || 'Erro ao salvar o ticket interno.');
+      // `code` vai junto (ex.: gut_required): a tela usa para reagir ao motivo
+      // sem depender do texto da mensagem.
+      throw Object.assign(new Error(body?.error || 'Erro ao salvar o ticket interno.'), { code: body?.code });
     }
     return res.json();
   }

@@ -276,6 +276,33 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     description: 'Ao editar uma nota sua no histórico do ticket interno, agora dá para remover anexos (no X ao lado de cada um) e anexar arquivos novos pelo botão "Anexar arquivo". Imagem colada ou arrastada durante a edição também vira anexo.',
     permission: Permission.INTERNAL_TICKETS_VIEW,
   },
+  {
+    seq: 28,
+    date: '2026-12-09',
+    area: 'Tickets Internos',
+    kind: 'correcao',
+    title: 'Campo GUT aparece quando é obrigatório',
+    description: 'Ao criar um ticket interno (direto ou a partir de um chamado), o sistema podia recusar por falta de GUT sem mostrar o campo para preenchê-lo. Agora, se o GUT for exigido, o campo aparece na hora para você preencher e criar o ticket.',
+    permission: Permission.INTERNAL_GUT_MANAGE,
+  },
+  {
+    seq: 29,
+    date: '2026-12-09',
+    area: 'Chamados',
+    kind: 'correcao',
+    title: 'Chamado gerado pelo chat aparece na hora',
+    description: 'Ao gerar um chamado pelo chat (ou ao finalizar atendimentos em lote na Central de Atendimento), Meus Chamados, Todos os Chamados e o Dashboard se atualizam sozinhos, inclusive em outras abas abertas. Não é mais preciso recarregar a página para ver o chamado novo.',
+    permission: Permission.OUTSIDE_QUEUE_VIEW,
+  },
+  {
+    seq: 30,
+    date: '2026-12-09',
+    area: 'Tickets Internos',
+    kind: 'melhoria',
+    title: 'Passar pelas fotos do ticket interno',
+    description: 'Ao clicar numa foto do ticket interno (anexo de nota, imagem colada numa nota ou na aba Anexos), o visualizador mostra todas as fotos e vídeos do ticket, inclusive os da descrição: dá para passar com as setas da tela ou do teclado, deslizando no celular ou pelas miniaturas, como no chat.',
+    permission: Permission.INTERNAL_TICKETS_VIEW,
+  },
 ];
 
 /** Maior seq existente — teto do "já vi" gravado pelo servidor. */

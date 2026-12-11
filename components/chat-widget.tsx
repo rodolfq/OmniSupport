@@ -2451,6 +2451,10 @@ useEffect(() => {
       }
       const createdTicketId = ticketResult.ticketId;
       const createdTicketNumber = ticketResult.ticketNumber;
+      // Avisa as telas de chamados (Meus Chamados, Todos os Chamados,
+      // Dashboard — nesta aba e nas outras) para recarregar: sem isso o
+      // chamado recém-gerado só aparecia com F5 (2026-12-09).
+      if (!skipTicketCreation) triggerRefresh();
 
       if (!closeChat) {
         // O vínculo com a conversa em andamento já foi feito dentro de

@@ -358,7 +358,12 @@ export function TicketDetailModal({ ticket, onClose, initialDraft, creating = fa
   // estrelas do CHAMADO, então a obrigatoriedade segue a prioridade do chamado:
   // quem tem a permissão do GUT preenche quando o chamado tem 1 estrela ou mais.
   const [itGut, setItGut] = useState<GutDraft>({});
-  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE);
+  // A permissão do navegador é lida uma vez, ao abrir o portal. Se o perfil
+  // ganhou a permissão do GUT depois, a tela escondia o campo e o servidor
+  // (que lê do banco) recusava por falta de GUT (2026-12-09). Quando o servidor
+  // responde gut_required, o campo passa a aparecer.
+  const [gutRequiredByServer, setGutRequiredByServer] = useState(false);
+  const canManageGut = hasPermission(Permission.INTERNAL_GUT_MANAGE) || gutRequiredByServer;
   // Criar o ticket interno já com título, descrição (texto e imagens) e
   // anexos do chamado (2026-11-23, pedido do usuário) — ligado por padrão,
   // aí só falta escolher fila e responsável.
@@ -846,6 +851,7 @@ const loadMessages = async () => {
         // tentar de novo é o mesmo clique lógico, e o servidor deduplica por
         // esse id caso a 1ª chamada tenha de fato ido adiante (resposta
         // perdida, mas o INSERT aconteceu).
+        if (error?.code === 'gut_required') setGutRequiredByServer(true);
         toast.error(error?.message || 'Erro ao criar o ticket interno.');
       } finally {
         isCreatingITRef.current = false;

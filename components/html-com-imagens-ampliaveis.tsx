@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Attachment } from '@/lib/types';
 import { AttachmentPreviewModal } from '@/components/attachment-gallery';
+import { useMediaGallery } from '@/components/media-gallery-context';
 import { cn, preserveBlankLines } from '@/lib/utils';
 
 // HTML de nota/mensagem (vindo do editor rico) em que as imagens coladas no
@@ -39,6 +40,8 @@ function comoAnexo(imagem: HTMLImageElement): Attachment {
 export function HtmlComImagensAmpliaveis({ html, className, as = 'div' }: HtmlComImagensAmpliaveisProps) {
   const containerRef = useRef<HTMLElement | null>(null);
   const [imagemAberta, setImagemAberta] = useState<Attachment | null>(null);
+  // Dentro de uma galeria da tela (ex.: ticket interno), a imagem abre nela.
+  const galeria = useMediaGallery();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -59,9 +62,10 @@ export function HtmlComImagensAmpliaveis({ html, className, as = 'div' }: HtmlCo
     evento.preventDefault();
     // Não deixa o clique chegar ao balão da nota (que pode ter ações próprias).
     evento.stopPropagation();
-    setImagemAberta(comoAnexo(imagem));
+    if (galeria) galeria.open(comoAnexo(imagem));
+    else setImagemAberta(comoAnexo(imagem));
     return true;
-  }, []);
+  }, [galeria]);
 
   const aoTeclar = useCallback((evento: React.KeyboardEvent) => {
     if (evento.key === 'Enter' || evento.key === ' ') abrir(evento);

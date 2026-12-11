@@ -6,6 +6,7 @@ import { Attachment } from '@/lib/types';
 import { isImageAttachment, isAudioAttachment, isVideoAttachment } from '@/lib/attachment-kind';
 import { AudioPlayer } from '@/components/audio-player';
 import { AttachmentPreviewModal } from '@/components/attachment-gallery';
+import { useMediaGallery } from '@/components/media-gallery-context';
 
 interface ChatAttachmentListProps {
   attachments: Attachment[];
@@ -17,6 +18,9 @@ interface ChatAttachmentListProps {
 // demanda: só mostra o que já está salvo em cada anexo.
 export function ChatAttachmentList({ attachments }: ChatAttachmentListProps) {
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
+  // Dentro de uma galeria da tela (ex.: ticket interno), abre nela, com
+  // navegação entre todas as fotos; fora, no modal de uma foto só.
+  const gallery = useMediaGallery();
 
   if (!attachments || attachments.length === 0) return null;
 
@@ -30,7 +34,7 @@ export function ChatAttachmentList({ attachments }: ChatAttachmentListProps) {
             <button
               key={key}
               type="button"
-              onClick={() => setPreviewAttachment(attachment)}
+              onClick={() => (gallery ? gallery.open(attachment) : setPreviewAttachment(attachment))}
               className="block w-full overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] text-left transition-all hover:bg-[var(--surface-pill)]"
             >
               {/* Só a imagem, sem legenda com o nome do arquivo (mesma regra do chat ao vivo). */}
