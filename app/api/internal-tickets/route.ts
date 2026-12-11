@@ -144,6 +144,20 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const action = searchParams.get('action');
 
+  // Leitura só para a equipe (auditoria de permissões, 2026-12-11). Antes a
+  // leitura exigia apenas sessão válida: um Cliente/Funcionário logado listava
+  // o backlog interno inteiro (títulos com nome de cliente, notas, filas)
+  // chamando a rota direto — a escrita já exigia internal:edit, a leitura
+  // não. A visibilidade "toda a equipe vê tudo" (comentário VISIBILIDADE
+  // acima) continua igual. `by-parent` é chamado também pelo detalhe do
+  // chamado aberto por um cliente: devolve lista vazia, sem erro na tela dele.
+  const sessionUser = await getSessionUser(request);
+  if (!sessionUser) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+  if (!INTERNAL_TEAM_ROLES.includes(sessionUser.role)) {
+    if (action === 'by-parent') return NextResponse.json([]);
+    return NextResponse.json({ error: 'Tickets internos são só para a equipe.' }, { status: 403 });
+  }
+
   try {
     if (action === 'list') {
       // scope: 'all' (padrão) | 'mine' | 'my-teams'

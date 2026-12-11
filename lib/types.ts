@@ -194,7 +194,16 @@ export enum Permission {
   // quem entra no rodízio, posição fixa, ausência, ordem manual e reprocessar.
   // Quem não tem nenhuma das duas não vê nem o item de menu nem o botão.
   GIRO_VIEW = 'giro:view',
-  GIRO_MANAGE = 'giro:manage'
+  GIRO_MANAGE = 'giro:manage',
+  // Sugestões (aba de /novidades, 2026-12-11). ENVIAR, votar e ver as próprias
+  // NÃO tem permissão: vale para quem vê a tela Novidades (equipe), decisão do
+  // usuário — a regra única é canUseSuggestions (lib/suggestions.ts).
+  // MANAGE = Triagem: status, prioridade, resposta pública, nota interna,
+  // ocultar, duplicada. Vê também os relatos de Erro de todos. Sem backfill.
+  SUGGESTIONS_MANAGE = 'suggestions:manage',
+  // Relatório "Sugestões e Melhorias" (/reports/suggestions). Exportar PDF
+  // exige também reports:export. Sem backfill.
+  REPORTS_SUGGESTIONS = 'reports:suggestions'
 }
 
 export interface StatusConfig {

@@ -5,6 +5,7 @@ import { signPyvonMediaUrl } from '@/lib/services/pyvon-media-link';
 import { attachmentPathFromUrl } from '@/lib/services/attachment-storage';
 import { query } from '@/lib/db';
 import type { Attachment } from '@/lib/types';
+import { getCurrentActionUser } from '@/lib/server-auth';
 
 // bot-response só aceita UM anexo de verdade por chamada — com mais de um na
 // mensagem, só o primeiro é encaminhado como mídia (o resto continua só no
@@ -34,6 +35,17 @@ function resolvePyvonMediaUrl(attachment: Attachment): { imageUrl?: string; docu
 }
 
 export async function POST(request: NextRequest) {
+  // Só a equipe envia pelo WhatsApp da empresa (auditoria de permissões,
+  // 2026-12-11). Antes bastava sessão válida: um Cliente/Funcionário logado
+  // podia disparar mensagem pelo número oficial para a conversa de outra
+  // pessoa chamando a rota direto. Os dois pontos que usam a rota (widget do
+  // analista e Central de Atendimento) são da equipe; a conversa do portal do
+  // cliente (channel 'widget') nunca é encaminhada por aqui.
+  const actor = await getCurrentActionUser();
+  if (!actor) return NextResponse.json({ error: 'Sessão inválida.' }, { status: 401 });
+  if (!['Administrador', 'Equipe', 'Time Interno'].includes(actor.role)) {
+    return NextResponse.json({ error: 'Envio pelo WhatsApp é só para a equipe.' }, { status: 403 });
+  }
   const { instanceId, to, message, sessionId, messageId, replyToMessageId } = await request.json() as {
     instanceId: string; to: string; message: string; sessionId?: string; messageId?: string;
     // id (nosso) da mensagem a citar — só o canal Pyvon usa

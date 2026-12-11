@@ -47,6 +47,10 @@ export async function GET() {
   try {
     const actor = await getCurrentActionUser();
     if (!actor) return NextResponse.json({ error: 'Sessão inválida.' }, { status: 401 });
+    // Auditoria de permissões (2026-12-11): só a equipe lê esta lista
+    // (Cliente logado recebia a equipe inteira com e-mail). Vazio, e não 403, para não
+    // quebrar carregador comum que espera lista.
+    if (!['Administrador', 'Equipe', 'Time Interno'].includes(actor.role)) return NextResponse.json({ teams: [], users: [] });
 
     const [teamsRes, usersRes] = await Promise.all([
       query('SELECT id, name, description, admin_ids FROM public.internal_teams ORDER BY name ASC'),

@@ -68,6 +68,29 @@ export async function GET(request: Request) {
   const type = searchParams.get('type');
 
   try {
+    // Auditoria de permissões (2026-12-11): a leitura só exigia sessão válida —
+    // um Cliente logado lia a configuração de SMTP (com a senha), as respostas
+    // prontas, as automações e a presença da equipe. Listas de configuração
+    // que a área do cliente usa (status, categorias, prioridades, marcadores,
+    // pesquisa...) continuam abertas a qualquer sessão. As de uso interno
+    // devolvem vazio a quem não é da equipe (não 403: algum carregador comum
+    // espera lista e quebraria com o corpo de erro).
+    const STAFF_ONLY_LIST_TYPES = new Set(['quick-notes', 'analyst-statuses', 'automation-settings', 'internal-teams']);
+    const STAFF_ONLY_OBJECT_TYPES = new Set(['email-settings', 'crisis-mode', 'metric-thresholds']);
+    if (STAFF_ONLY_LIST_TYPES.has(type || '') || STAFF_ONLY_OBJECT_TYPES.has(type || '')) {
+      const actor = await getCurrentActionUser();
+      if (!actor) return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+      const isTeam = ['Administrador', 'Equipe', 'Time Interno'].includes(actor.role);
+      if (!isTeam) return NextResponse.json(STAFF_ONLY_LIST_TYPES.has(type || '') ? [] : null);
+      // A senha do SMTP só vai para quem administra o e-mail.
+      if (type === 'email-settings' && actor.role !== 'Administrador') {
+        const perms = await getActorEffectivePermissions(actor.id);
+        if (!perms.includes('settings:email')) {
+          return NextResponse.json({ error: 'Sem permissão para ver a configuração de e-mail.' }, { status: 403 });
+        }
+      }
+    }
+
     if (type === 'priorities') {
       const res = await query('SELECT * FROM public.config_priorities');
       return cacheableJson(res.rows);
@@ -247,6 +270,11 @@ const TIPOS_ADMINISTRATIVOS = new Set([
 // permissão específica marcada, e quem tinha só a específica via a aba e
 // apanhava 403 ao salvar. settings:write/settings:system continuam valendo
 // (quem já administrava por elas não perde acesso), só ganharam companhia.
+// Listas de cada grupo da tela "Geral" (components/settings: Chamados x
+// Ticket interno). Status fica fora: depende do escopo de cada linha.
+const TIPOS_DE_CHAMADO = new Set(['categories', 'request-types', 'products', 'priorities', 'survey-settings', 'tags']);
+const TIPOS_DE_TICKET_INTERNO = new Set(['efforts', 'outcomes']);
+
 const TIPOS_COM_PERMISSAO_PROPRIA: Record<string, string> = {
   'automation-settings': 'settings:automation',
   'email-settings': 'settings:email',
@@ -316,6 +344,26 @@ export async function POST(request: Request) {
         if (!pode && type === 'statuses' && permissions.includes('internal:statuses_manage')) {
           const escopos = await escoposDaEscritaDeStatus(body);
           pode = escopos.size === 1 && escopos.has('internal_ticket');
+        }
+        // Configurações divididas por domínio (settings:system_tickets e
+        // settings:system_internal, 2026-09-30) nunca eram aceitas aqui:
+        // quem tinha só uma delas via a seção em Configurações e levava 403
+        // ao salvar (auditoria de permissões, 2026-12-11 — mesmo achado de
+        // 2026-09-23 com e-mail/automação). Cada uma vale só no seu domínio;
+        // em status, o escopo vem do cadastro (escoposDaEscritaDeStatus).
+        if (!pode && permissions.includes('settings:system_tickets')) {
+          if (TIPOS_DE_CHAMADO.has(type)) pode = true;
+          else if (type === 'statuses') {
+            const escopos = await escoposDaEscritaDeStatus(body);
+            pode = escopos.size === 1 && escopos.has('ticket');
+          }
+        }
+        if (!pode && permissions.includes('settings:system_internal')) {
+          if (TIPOS_DE_TICKET_INTERNO.has(type)) pode = true;
+          else if (type === 'statuses') {
+            const escopos = await escoposDaEscritaDeStatus(body);
+            pode = escopos.size === 1 && escopos.has('internal_ticket');
+          }
         }
         if (!pode) {
           return NextResponse.json(

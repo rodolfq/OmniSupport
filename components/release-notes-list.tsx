@@ -39,7 +39,7 @@ function formatDay(iso: string): string {
 
 export function ReleaseNoteItem({ note, isNew }: { note: ReleaseNote; isNew?: boolean }) {
   return (
-    <li className="flex gap-3 rounded-2xl border border-[var(--border-default)] bg-[var(--surface-card)] p-4">
+    <li className="flex h-full gap-3 rounded-2xl border border-[var(--border-default)] bg-[var(--surface-card)] p-4">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 mb-1.5">
           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', KIND_CLASS[note.kind])}>
@@ -58,7 +58,9 @@ export function ReleaseNoteItem({ note, isNew }: { note: ReleaseNote; isNew?: bo
 }
 
 /** Lista agrupada pelo dia da mudança. `newAfterSeq`: marca "Novo" o que a pessoa ainda não tinha visto. */
-export function ReleaseNotesList({ notes, newAfterSeq }: { notes: ReleaseNote[]; newAfterSeq?: number }) {
+// `columns`: na tela cheia (/novidades) as entradas de cada dia viram uma grade
+// que se ajusta à largura; no aviso (modal estreito) continua uma coluna só.
+export function ReleaseNotesList({ notes, newAfterSeq, columns }: { notes: ReleaseNote[]; newAfterSeq?: number; columns?: boolean }) {
   const groups = React.useMemo(() => {
     const map = new Map<string, ReleaseNote[]>();
     for (const n of notes) {
@@ -73,7 +75,7 @@ export function ReleaseNotesList({ notes, newAfterSeq }: { notes: ReleaseNote[];
       {groups.map(([day, items]) => (
         <section key={day}>
           <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-tertiary)]">{formatDay(day)}</h3>
-          <ul className="space-y-2">
+          <ul className={columns ? 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,24rem),1fr))]' : 'space-y-2'}>
             {items.map(n => (
               <ReleaseNoteItem key={n.seq} note={n} isNew={newAfterSeq !== undefined && n.seq > newAfterSeq} />
             ))}

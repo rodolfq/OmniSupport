@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { TrendingUp, Clock, Calendar, Users, ThumbsUp, ThumbsDown, MessageSquareText, Lock, Star, History, Search, ChevronLeft, ChevronRight, PlusCircle, Pencil, Trash2, Rocket, Download, Gauge, Building2, Ticket } from 'lucide-react';
+import { TrendingUp, Clock, Calendar, Users, ThumbsUp, ThumbsDown, MessageSquareText, Lock, Star, History, Search, ChevronLeft, ChevronRight, PlusCircle, Pencil, Trash2, Rocket, Download, Gauge, Building2, Ticket, Lightbulb } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/app/theme-provider';
 import { useApp } from '@/app/app-context';
@@ -73,7 +73,8 @@ const REPORT_LINKS: { href: string; title: string; description: string; icon: Re
   { href: '/reports/hotfixes', title: 'Hotfixes', description: 'Janela de release: publicado no prazo ou com atraso, responsável, anotações e chamados que cada hotfix carregava.', icon: <Rocket size={18} /> },
   { href: '/reports/workload', title: 'Carga e Complexidade', description: 'Tickets internos: carga ponderada por esforço, índice objetivo de complexidade e taxa de defeito de produto.', icon: <Gauge size={18} /> },
   { href: '/reports/internal-tickets', title: 'Tickets Internos', description: 'Entrega no prazo, atrasos, reprovações de QA e a regra de 2 dias do time de desenvolvimento.', icon: <Ticket size={18} />, permission: Permission.REPORTS_INTERNAL },
-  { href: '/reports/ticket-evaluations', title: 'Avaliação do Chamado', description: 'Bom ou Ruim + comentário enviado pelo cliente depois do chamado Concluído — uma avaliação por chamado.', icon: <ThumbsUp size={18} /> }
+  { href: '/reports/ticket-evaluations', title: 'Avaliação do Chamado', description: 'Bom ou Ruim + comentário enviado pelo cliente depois do chamado Concluído — uma avaliação por chamado.', icon: <ThumbsUp size={18} /> },
+  { href: '/reports/suggestions', title: 'Sugestões e Melhorias', description: 'Ideias e erros enviados pela equipe: o que chegou, o que foi decidido e entregue, erros em aberto e PDF de novidades para divulgar.', icon: <Lightbulb size={18} />, permission: Permission.REPORTS_SUGGESTIONS }
 ];
 
 const dataByDay = [

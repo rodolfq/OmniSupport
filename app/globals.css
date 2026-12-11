@@ -86,6 +86,17 @@
   /* Texto sobre os tons âmbar: #92400E dá ≥6:1 (o --text-warning #D97706 fica
      em ~3:1 e não serve para texto pequeno). */
   --note-text: #92400E;
+  /* Paleta dos gráficos do relatório de Sugestões (2026-12-11): mesma cor por
+     grupo na tela e no PDF, validada para daltonismo nos dois temas. */
+  --viz-novas: #f2a600;
+  --viz-analise: #ee7fac;
+  --viz-aprovadas: #6a4ce2;
+  --viz-entregues: #00b894;
+  --viz-recusadas: #ec4647;
+  --viz-sem_acao: #257de0;
+  --viz-recebidas: #f47230;
+  --viz-grid: #E7EBF0;
+  --viz-axis: #C2CAD4;
 }
 
 :root.dark {
@@ -162,6 +173,15 @@
   --note-header: color-mix(in srgb, var(--note) 20%, var(--surface-card));
   --note-border: color-mix(in srgb, var(--note) 45%, var(--border-default));
   --note-text: #FCD34D;
+  --viz-novas: #d28e05;
+  --viz-analise: #e24d8b;
+  --viz-aprovadas: #9887ef;
+  --viz-entregues: #00a888;
+  --viz-recusadas: #eb6263;
+  --viz-sem_acao: #338ced;
+  --viz-recebidas: #e76624;
+  --viz-grid: #2A384B;
+  --viz-axis: #47566B;
 }
 
 /* Painel de notas chama atenção ao abrir o ticket (2026-11-30): um brilho

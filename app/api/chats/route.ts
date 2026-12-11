@@ -89,7 +89,39 @@ export async function GET(request: NextRequest) {
   const action = searchParams.get('action');
 
   try {
+    // Auditoria de permissões (2026-12-11): várias leituras desta rota só
+    // exigiam sessão válida — um Cliente logado recebia TODAS as conversas do
+    // sistema com as mensagens (action=sessions), o histórico de status da
+    // equipe, o cadastro por telefone e os atendimentos de qualquer empresa.
+    // Agora quem não é da equipe só alcança o que a área do cliente usa, e
+    // sempre recortado ao próprio usuário/empresa; o resto devolve 403.
+    const viewer = await getCurrentActionUser();
+    if (!viewer) return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+    const viewerIsTeam = isTeamRole(viewer.role);
+    const CUSTOMER_GET_ACTIONS = new Set([
+      'sessions', 'session-messages', 'ticket-sessions', 'chat-message-history',
+      'previous-histories', 'histories-by-company', 'sessions-by-company',
+      'analyst-status', 'absence-reasons',
+    ]);
+    if (!viewerIsTeam && !CUSTOMER_GET_ACTIONS.has(action || '')) {
+      return NextResponse.json({ error: 'Sem permissão.' }, { status: 403 });
+    }
+    if (!viewerIsTeam && (action === 'histories-by-company' || action === 'sessions-by-company')) {
+      if (!viewer.company_id || searchParams.get('companyId') !== viewer.company_id) {
+        return NextResponse.json({ error: 'Sem permissão.' }, { status: 403 });
+      }
+    }
+    if (!viewerIsTeam && action === 'previous-histories') {
+      // Cliente só vê os próprios atendimentos: o filtro por telefone
+      // alcançaria conversa de outra pessoa com o mesmo número.
+      searchParams.set('customerId', viewer.id);
+      searchParams.delete('customerPhone');
+    }
+
     if (action === 'sessions') {
+      // Cliente/Funcionário: só as próprias conversas (o widget do cliente
+      // escolhe a dele por customerId).
+      const ownOnly = viewerIsTeam ? null : viewer.id;
       // Obter todas as sessões e suas respectivas mensagens.
       // Sessões cujo "telefone" tem mais dígitos do que um número real (E.164, até 15)
       // são resquícios de mensagens de grupo/broadcast processadas por engano no passado.
@@ -104,7 +136,9 @@ export async function GET(request: NextRequest) {
         `SELECT * FROM public.chat_sessions
          WHERE (customer_phone IS NULL OR length(regexp_replace(customer_phone, '\\D', '', 'g')) <= 15)
            ${openOnly ? `AND (status <> 'closed' OR (awaiting_survey_until IS NOT NULL AND awaiting_survey_until > NOW()))` : ''}
-         ORDER BY COALESCE(last_message_at, updated_at, created_at) DESC`
+           ${ownOnly ? 'AND customer_id = $1' : ''}
+         ORDER BY COALESCE(last_message_at, updated_at, created_at) DESC`,
+        ownOnly ? [ownOnly] : []
       );
 
       // "Entregue" (2o check, cinza): marca só pra quem de fato é parte da
@@ -112,7 +146,8 @@ export async function GET(request: NextRequest) {
       // "entregue" pra todo mundo do time só porque o painel de fila listou
       // a sessão. `userId` é opcional (rotas antigas/scripts continuam
       // funcionando sem isso, só sem o efeito colateral de entrega).
-      const deliveredForUserId = searchParams.get('userId');
+      // Cliente só marca "entregue" como ele mesmo (o userId vinha do navegador).
+      const deliveredForUserId = ownOnly || searchParams.get('userId');
       if (deliveredForUserId) {
         await query(
           `UPDATE public.chat_messages m
@@ -154,11 +189,14 @@ export async function GET(request: NextRequest) {
            FROM public.chat_message_reactions mr
            WHERE mr.message_id = m.id
          ) r ON true
-         WHERE s.status != 'closed'
+         WHERE (s.status != 'closed'
             OR (s.awaiting_survey_until IS NOT NULL AND s.awaiting_survey_until > NOW()
-                AND ($1::uuid IS NULL OR s.customer_id = $1::uuid OR s.assignee_id = $1::uuid))
+                AND ($1::uuid IS NULL OR s.customer_id = $1::uuid OR s.assignee_id = $1::uuid)))
+         ${ownOnly ? `AND s.customer_id = $2::uuid AND m.type NOT IN ('internal', 'system_log')` : ''}
          ORDER BY m.created_at ASC`,
-        [openOnly ? (surveyViewer?.id ?? '00000000-0000-0000-0000-000000000000') : null]
+        ownOnly
+          ? [openOnly ? (surveyViewer?.id ?? '00000000-0000-0000-0000-000000000000') : null, ownOnly]
+          : [openOnly ? (surveyViewer?.id ?? '00000000-0000-0000-0000-000000000000') : null]
       );
 
       const messagesBySession = new Map<string, any[]>();

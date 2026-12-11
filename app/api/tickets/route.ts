@@ -80,6 +80,14 @@ function canChangeTicketStatus(actor: any) {
   return canWriteTickets(actor) || (actor?.permissions || []).includes('tickets:status_change');
 }
 
+// Trocar o responsável (auditoria de permissões, 2026-12-11): a tela já
+// escondia o seletor sem `tickets:assign`, mas o servidor aceitava a troca de
+// quem tivesse só `tickets:write`. Na data todo perfil com tickets:write
+// também tinha tickets:assign — a checagem não tirou acesso de ninguém.
+function canAssignTickets(actor: any) {
+  return actor?.role === 'Administrador' || (actor?.permissions || []).includes('tickets:assign');
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
@@ -101,6 +109,9 @@ export async function GET(request: NextRequest) {
     if (action === 'lookup') {
       // Busca enxuta para seletores (ex.: vincular chamado a um ticket
       // interno): só id, título e número, com teto de resultados.
+      // Só a equipe usa (auditoria 2026-12-11: Cliente logado listava títulos
+      // de chamados de todas as empresas por aqui).
+      if (isCompanyScopedActor(actor)) return NextResponse.json([]);
       const search = (searchParams.get('search') || '').trim();
       const limit = Math.min(Number(searchParams.get('limit')) || 20, 50);
       // Número do chamado também (2026-11-16, achado do usuário: só achava pelo
@@ -934,6 +945,13 @@ export async function PUT(request: NextRequest) {
     const oldRes = await query('SELECT * FROM public.tickets WHERE id = $1', [id]);
     const oldTicket = oldRes.rows[0];
 
+    // Só barra quando o responsável MUDA de verdade: a tela reenvia o chamado
+    // inteiro, com o responsável atual, em toda gravação.
+    if ('assigneeId' in ticket && ticket.assigneeId !== undefined && oldTicket
+        && (ticket.assigneeId || null) !== (oldTicket.assignee_id || null) && !canAssignTickets(actor)) {
+      return NextResponse.json({ error: 'Você não tem permissão para trocar o responsável do chamado.' }, { status: 403 });
+    }
+
     // Status/sub-status contra o cadastro ATUAL de config_statuses — achado
     // em 2026-09-30: esta rota nunca validou o valor (tickets.status é TEXT
     // livre, sem CHECK/FK), diferente da API de integração externa
@@ -1151,6 +1169,9 @@ export async function PATCH(request: NextRequest) {
     const authorized = touchesOnlyStatus ? canChangeTicketStatus(actor) : canWriteTickets(actor);
     if (!authorized) {
       return NextResponse.json({ error: 'Você não tem permissão para editar chamados.' }, { status: 403 });
+    }
+    if (updates.assigneeId !== undefined && !canAssignTickets(actor)) {
+      return NextResponse.json({ error: 'Você não tem permissão para trocar o responsável do chamado.' }, { status: 403 });
     }
 
     const setClauses: string[] = [];
