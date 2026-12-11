@@ -73,7 +73,7 @@ const INTERNAL_STATUS_META: Record<string, { label: string; color: string }> = {
 type CustomerStatusFilter = 'all' | 'Novo' | 'Em Andamento' | 'Finalizado';
 
 const CUSTOMER_STATUS_FILTERS: Array<{ value: CustomerStatusFilter; label: string }> = [
-  { value: 'all', label: 'Todos' },
+  { value: 'all', label: 'Em aberto' },
   { value: 'Novo', label: 'Novo' },
   { value: 'Em Andamento', label: 'Em andamento' },
   { value: 'Finalizado', label: 'Finalizado' },
@@ -124,7 +124,7 @@ function TicketNotificationBadge({ count }: { count: number }) {
 }
 
 function matchesCustomerStatusFilter(status: string, filter: CustomerStatusFilter) {
-  // "Todos" não inclui os finalizados por padrão — chamado encerrado só
+  // "Em aberto" (o padrão) não inclui os finalizados — chamado encerrado só
   // aparece quando o cliente escolhe o filtro "Finalizado" de propósito.
   if (filter === 'all') return !isClosedTicketStatus(status);
   return getCustomerStatusLabel(status) === filter;
@@ -420,7 +420,7 @@ export default function MyTicketsPage() {
   }, [filteredTickets, visibleCount]);
 
   // Só a busca por texto — sem o filtro de status de CUSTOMER_STATUS_FILTERS,
-  // que no modo "Todos" exclui Finalizado (ver matchesCustomerStatusFilter).
+  // que no modo "Em aberto" exclui Finalizado (ver matchesCustomerStatusFilter).
   // O board precisa das 3 colunas sempre, Finalizados incluso.
   const kanbanTickets = useMemo(() => {
     const normalQuery = normalizeString(search);
@@ -656,7 +656,7 @@ export default function MyTicketsPage() {
         </div>
 
         {/* No Kanban os 3 estados já aparecem lado a lado como coluna — o
-            filtro de status vira redundante (e "Todos" some Finalizado). */}
+            filtro de status vira redundante (e "Em aberto" some Finalizado). */}
         {ticketMode === 'tickets' && view !== 'kanban' && (
           <div className="flex items-center gap-2 p-1 bg-[var(--surface-pill)] rounded-xl border border-[var(--border-default)] overflow-x-auto max-w-full scrollbar-hidden">
             {CUSTOMER_STATUS_FILTERS.map(s => (

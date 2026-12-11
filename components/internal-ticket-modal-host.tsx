@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { InternalTicketDetailModal } from '@/components/internal-ticket-detail-modal';
 import { AnimatePresence } from 'motion/react';
@@ -50,13 +50,27 @@ export function InternalTicketModalHost() {
     router.replace(withParam(pathname, searchParams ?? new URLSearchParams(), null), { scroll: false });
   }, [router, pathname, searchParams]);
 
+  // Link simples (2026-12-11, pedido do usuário): quem abre o ticket costuma
+  // passar o uuid, e a barra de endereço ficava com ?internalTicket=<uuid>,
+  // diferente do "Copiar link" (/internal-tickets/11253). Ao carregar, o modal
+  // informa o número e a URL troca para ?internalTicket=11253 (replace: não
+  // cria entrada a mais no "voltar"). O alias segura a mesma `key`, senão a
+  // troca de parâmetro remontaria o modal e recarregaria o ticket.
+  const aliasRef = useRef<{ from: string; to: string } | null>(null);
+  const handleCanonicalRef = useCallback((canonical: string) => {
+    if (!ref || !canonical || canonical === ref) return;
+    aliasRef.current = { from: aliasRef.current?.to === ref ? aliasRef.current.from : ref, to: canonical };
+    router.replace(withParam(pathname, searchParams ?? new URLSearchParams(), canonical), { scroll: false });
+  }, [ref, router, pathname, searchParams]);
+  const modalKey = ref && aliasRef.current?.to === ref ? aliasRef.current.from : ref;
+
   // key: trocar de um ticket pro outro (ex.: link dentro do próprio modal)
   // remonta do zero, sem carregar estado de formulário do anterior.
   // AnimatePresence: segura o painel na tela até a animação de saída terminar
   // (antes ele sumia na hora ao fechar, 2026-11-13).
   return (
     <AnimatePresence>
-      {ref && <InternalTicketDetailModal key={ref} ticketRef={ref} onClose={handleClose} />}
+      {ref && modalKey && <InternalTicketDetailModal key={modalKey} ticketRef={modalKey} onClose={handleClose} onCanonicalRef={handleCanonicalRef} />}
     </AnimatePresence>
   );
 }

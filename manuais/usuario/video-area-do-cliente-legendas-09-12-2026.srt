@@ -1,0 +1,280 @@
+1
+00:00:00,365 --> 00:00:01,565
+Olá!
+
+2
+00:00:01,565 --> 00:00:06,815
+Neste vídeo rápido você vai conhecer
+a Área do Cliente do SSX Desk:
+
+3
+00:00:06,815 --> 00:00:09,401
+como abrir e acompanhar chamados,
+
+4
+00:00:09,401 --> 00:00:14,037
+falar com o nosso suporte e
+administrar os acessos da sua empresa.
+
+5
+00:00:14,144 --> 00:00:19,056
+Para entrar, use o e-mail cadastrado
+pela sua empresa e a sua senha.
+
+6
+00:00:19,056 --> 00:00:24,906
+Se esquecer a senha, clique em “Esqueci
+minha senha” e receba um link por e-mail.
+
+7
+00:00:27,391 --> 00:00:28,823
+Este é o portal.
+
+8
+00:00:28,823 --> 00:00:34,104
+No menu à esquerda ficam
+Chamados, Empresa e Configurações.
+
+9
+00:00:34,568 --> 00:00:37,798
+No topo aparecem a logo da sua empresa,
+
+10
+00:00:37,798 --> 00:00:42,519
+o botão de modo claro ou escuro
+e o sino de notificações.
+
+11
+00:00:42,519 --> 00:00:45,252
+E no canto, o chat com o suporte.
+
+12
+00:00:45,787 --> 00:00:50,595
+Em Meus Chamados, o painel mostra
+quantos chamados estão em andamento,
+
+13
+00:00:50,595 --> 00:00:53,754
+quantos são novos e
+quantos foram finalizados.
+
+14
+00:00:54,208 --> 00:00:59,186
+Para achar um chamado, pesquise
+pelo assunto ou pelo número.
+
+15
+00:00:59,186 --> 00:01:00,386
+Atenção:
+
+16
+00:01:00,386 --> 00:01:03,539
+o filtro “Todos” mostra só os abertos.
+
+17
+00:01:03,539 --> 00:01:06,339
+Os encerrados ficam em “Finalizado”.
+
+18
+00:01:06,445 --> 00:01:12,061
+Você também pode ver em lista ou em
+Kanban, e exportar em PDF ou Excel.
+
+19
+00:01:14,766 --> 00:01:19,860
+Para abrir um chamado, clique em “Novo
+Chamado” e escreva um assunto curto.
+
+20
+00:01:21,108 --> 00:01:24,480
+Na descrição, conte o
+passo a passo do problema.
+
+21
+00:01:24,480 --> 00:01:28,344
+Dá para colar prints direto
+no texto e anexar arquivos.
+
+22
+00:01:28,797 --> 00:01:31,491
+Depois é só clicar em “Abrir Chamado”.
+
+23
+00:01:31,491 --> 00:01:35,249
+Ele entra na sua lista com
+um número para acompanhar.
+
+24
+00:01:38,052 --> 00:01:42,248
+Clicando em um chamado, você
+vê a situação, a descrição e,
+
+25
+00:01:42,248 --> 00:01:45,575
+à direita, toda a conversa
+com a nossa equipe.
+
+26
+00:01:46,028 --> 00:01:50,299
+Para responder, escreva aqui
+e clique em “Enviar Nota”.
+
+27
+00:01:50,299 --> 00:01:54,648
+Em “Anexos” ficam reunidos
+todos os arquivos do chamado.
+
+28
+00:01:58,697 --> 00:02:04,649
+Quando um chamado é finalizado, ele aparece
+nesta faixa pedindo a sua avaliação.
+
+29
+00:02:04,649 --> 00:02:08,963
+Escolha “Bom” ou “Ruim” e, se
+quiser, deixe um comentário.
+
+30
+00:02:10,139 --> 00:02:13,902
+Para dúvidas rápidas, use
+o chat, no canto da tela.
+
+31
+00:02:13,902 --> 00:02:18,329
+Se a conversa virar um chamado,
+o link aparece aqui no topo.
+
+32
+00:02:18,329 --> 00:02:21,502
+Dá para anexar arquivos
+e até gravar áudio.
+
+33
+00:02:24,097 --> 00:02:28,065
+Quando a nossa equipe responde,
+o sino mostra um número.
+
+34
+00:02:28,065 --> 00:02:31,751
+Clique nele para ver o aviso
+e ir direto ao chamado.
+
+35
+00:02:32,891 --> 00:02:38,490
+Na tela Empresa ficam a logo e as pessoas
+da sua empresa que têm acesso ao suporte.
+
+36
+00:02:38,490 --> 00:02:42,739
+Para trocar a logo, passe o mouse
+sobre ela e clique na câmera.
+
+37
+00:02:44,106 --> 00:02:45,889
+Para cadastrar um colega,
+
+38
+00:02:45,889 --> 00:02:50,454
+clique em “Novo Funcionário” e
+preencha nome, e-mail e telefone.
+
+39
+00:02:53,540 --> 00:02:58,417
+Para enviar o acesso, abra “Editar”
+e clique em “Reiniciar Senha”.
+
+40
+00:02:58,417 --> 00:03:02,333
+Copie a senha temporária e
+envie por um canal seguro.
+
+41
+00:03:02,333 --> 00:03:06,027
+No primeiro acesso, a
+pessoa cria a própria senha.
+
+42
+00:03:06,486 --> 00:03:10,633
+Se alguém sair da empresa, é
+só desligar “Usuário Ativo”.
+
+43
+00:03:10,633 --> 00:03:14,270
+O login fica bloqueado e
+o histórico é preservado.
+
+44
+00:03:17,157 --> 00:03:19,703
+Agora, um recurso do administrador.
+
+45
+00:03:19,703 --> 00:03:22,903
+Cada funcionário vê só
+os próprios chamados.
+
+46
+00:03:22,903 --> 00:03:27,048
+Para liberar todos os chamados
+da empresa para um colega,
+
+47
+00:03:27,048 --> 00:03:30,976
+ligue “Visibilidade de
+Chamados” e clique em “Salvar”.
+
+48
+00:03:32,427 --> 00:03:33,627
+Pronto!
+
+49
+00:03:33,627 --> 00:03:38,472
+Quando ele atualizar a página, já
+vê os chamados de toda a empresa.
+
+50
+00:03:39,529 --> 00:03:44,632
+Em Configurações, passe o mouse
+sobre a foto e clique em “Alterar”.
+
+51
+00:03:44,632 --> 00:03:46,765
+A nova foto é salva na hora.
+
+52
+00:03:48,123 --> 00:03:51,570
+Em Notificações você ativa
+os avisos no navegador,
+
+53
+00:03:51,570 --> 00:03:54,810
+e em Segurança troca a
+sua senha quando quiser.
+
+54
+00:03:55,892 --> 00:04:00,293
+No celular funciona do mesmo jeito,
+com o menu na parte de baixo.
+
+55
+00:04:00,293 --> 00:04:02,527
+Em “Mais” ficam as outras opções.
+
+56
+00:04:03,655 --> 00:04:04,855
+Pronto!
+
+57
+00:04:04,855 --> 00:04:07,535
+Agora você já conhece a Área do Cliente.
+
+58
+00:04:07,535 --> 00:04:09,144
+Ficou com alguma dúvida?
+
+59
+00:04:09,144 --> 00:04:11,154
+É só chamar a gente pelo chat.
+
+60
+00:04:11,154 --> 00:04:11,711
+Até a próxima!

@@ -23,6 +23,7 @@ const ALL_NOTIFICATION_TOGGLES = [
   { key: 'internal_ticket_status', label: 'Status de Ticket Interno', audience: 'team' },
   { key: 'hotfix_overdue', label: 'Hotfix Atrasado', audience: 'team' },
   { key: 'calendar_event', label: 'Lembrete de Evento (Google Agenda)', audience: 'team' },
+  { key: 'suggestion_update', label: 'Resposta ou mudança de status na minha sugestão', audience: 'team' },
 ] as const;
 const COMPANY_NOTIFICATION_ORDER = ['chat_message', 'ticket_closed', 'ticket_update'];
 

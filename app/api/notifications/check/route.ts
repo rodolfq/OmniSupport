@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { verifyJWT } from '@/lib/jwt';
 import { isClosedTicketStatus } from '@/lib/ticket-status';
 import { ticketHeadline } from '@/lib/utils';
+import { suggestionStatusLabel } from '@/lib/suggestions';
 
 function isCompanyUser(role?: string | null) {
   return role === 'Cliente' || role === 'Funcionário';
@@ -396,6 +397,54 @@ export async function GET(request: NextRequest) {
           meta: reminder.event_url ? { eventUrl: reminder.event_url } : undefined
         });
       });
+
+      // Sugestões (2026-12-11): avisa o AUTOR quando a triagem muda o status
+      // ou publica/edita a resposta pública. Mudança feita pelo próprio autor
+      // (ele mesmo na triagem) não avisa. Banco sem a migration: ignora, para
+      // não derrubar o resto dos avisos.
+      try {
+        const statusChanges = await query(
+          `SELECT h.id, h.to_status, h.changed_at, s.id AS suggestion_id, s.number, s.title, s.type
+             FROM public.suggestion_status_history h
+             JOIN public.suggestions s ON s.id = h.suggestion_id
+            WHERE h.changed_at > $1 AND s.author_id = $2 AND h.from_status IS NOT NULL
+              AND (h.changed_by IS NULL OR h.changed_by <> $2)
+            ORDER BY h.changed_at ASC
+            LIMIT 50`,
+          [since, user.id]
+        );
+        statusChanges.rows.forEach((row) => {
+          events.push({
+            sourceId: `suggestion_status:${row.id}`,
+            title: `Sua sugestão #${row.number} mudou de status`,
+            message: `"${row.title}" agora está como ${suggestionStatusLabel(row.to_status, row.type)}.`,
+            type: 'suggestion_update',
+            targetId: row.suggestion_id,
+            createdAt: row.changed_at
+          });
+        });
+        const replies = await query(
+          `SELECT id, number, title, replied_at
+             FROM public.suggestions
+            WHERE replied_at > $1 AND author_id = $2 AND public_reply IS NOT NULL
+              AND (replied_by IS NULL OR replied_by <> $2)
+            ORDER BY replied_at ASC
+            LIMIT 50`,
+          [since, user.id]
+        );
+        replies.rows.forEach((row) => {
+          events.push({
+            sourceId: `suggestion_reply:${row.id}:${new Date(row.replied_at).getTime()}`,
+            title: `Resposta na sua sugestão #${row.number}`,
+            message: `"${row.title}" recebeu uma resposta da equipe.`,
+            type: 'suggestion_update',
+            targetId: row.id,
+            createdAt: row.replied_at
+          });
+        });
+      } catch (err: any) {
+        if (err?.code !== '42P01') console.error('[notifications] sugestões', err);
+      }
     }
 
     events.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());

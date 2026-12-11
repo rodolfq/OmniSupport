@@ -65,6 +65,21 @@ function imageFilesFrom(list: DataTransferItemList | FileList | null | undefined
   return files;
 }
 
+// Qualquer arquivo colado/arrastado (print, PDF, planilha, log...). Usado só
+// quando há onPasteImages: aí tudo vira ANEXO da nota (2026-12-11, pedido do
+// usuário — antes só imagem era aceita, e colar um arquivo copiado do
+// Explorador não fazia nada). Sem o callback, só imagem entra no texto.
+function anyFilesFrom(list: DataTransferItemList | FileList | null | undefined): File[] {
+  if (!list) return [];
+  const files: File[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i] as DataTransferItem | File;
+    const file = 'getAsFile' in entry ? (entry.kind === 'file' ? entry.getAsFile() : null) : entry;
+    if (file) files.push(file);
+  }
+  return files;
+}
+
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   return res.blob();
@@ -100,7 +115,8 @@ interface RichEditorProps {
   // editar — elas sumiriam ao salvar. Colar/arrastar imagem continua subindo
   // como arquivo e entrando no texto, igual ao 'full'.
   toolbar?: 'full' | 'simple' | 'basic';
-  // Colar uma imagem (print/screenshot, Ctrl+V) vira ANEXO de verdade via
+  // Colar/arrastar um arquivo (print, PDF, planilha...; desde 2026-12-11
+  // qualquer tipo, não só imagem) vira ANEXO de verdade via
   // este callback, em vez de tentar embutir no texto rico — necessário no
   // modo 'simple' (nem tem o node de imagem no schema, ver acima) e mantém
   // a mesma experiência do chat de atendimento (ver addFilesAsChatAttachments
@@ -424,14 +440,15 @@ export function RichEditor({ content, onChange, placeholder = 'Comece a digitar.
       // ele, no modo 'full': sobe como arquivo e entra no texto com o link, em
       // vez de base64 (ver imageFilesFrom no topo).
       handlePaste: (view, event) => {
-        const files = imageFilesFrom(event.clipboardData?.items);
-        if (files.length === 0) return false;
-
         const callback = onPasteImagesRef.current;
         if (callback) {
-          callback(files);
+          const anyFiles = anyFilesFrom(event.clipboardData?.items);
+          if (anyFiles.length === 0) return false;
+          callback(anyFiles);
           return true;
         }
+        const files = imageFilesFrom(event.clipboardData?.items);
+        if (files.length === 0) return false;
         if (isSimple) return false;
 
         insertUploadedImages(files, view.state.selection.from);
@@ -451,16 +468,19 @@ export function RichEditor({ content, onChange, placeholder = 'Comece a digitar.
       // colar. Arrasto interno (mover um trecho do próprio texto) passa direto.
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false;
-        const files = imageFilesFrom(event.dataTransfer?.files);
-        if (files.length === 0) return false;
         // Com onPasteImages, arrastar também vira anexo (antes só o colar
-        // respeitava o callback, e a imagem arrastada entrava no texto).
+        // respeitava o callback, e a imagem arrastada entrava no texto) — e
+        // vale para qualquer arquivo, não só imagem.
         const callback = onPasteImagesRef.current;
         if (callback) {
+          const anyFiles = anyFilesFrom(event.dataTransfer?.files);
+          if (anyFiles.length === 0) return false;
           event.preventDefault();
-          callback(files);
+          callback(anyFiles);
           return true;
         }
+        const files = imageFilesFrom(event.dataTransfer?.files);
+        if (files.length === 0) return false;
         if (isSimple) return false;
         const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
         event.preventDefault();

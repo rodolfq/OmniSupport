@@ -27,7 +27,7 @@ export interface AppNotification {
   sourceId?: string;
   title: string;
   message: string;
-  type: 'ticket_new' | 'ticket_update' | 'ticket_assigned' | 'ticket_closed' | 'chat_new' | 'chat_message' | 'chat_survey_response' | 'internal_chat_message' | 'internal_ticket_message' | 'internal_ticket_status' | 'customer_evaluation_prompt' | 'hotfix_overdue' | 'calendar_event';
+  type: 'ticket_new' | 'ticket_update' | 'ticket_assigned' | 'ticket_closed' | 'chat_new' | 'chat_message' | 'chat_survey_response' | 'internal_chat_message' | 'internal_ticket_message' | 'internal_ticket_status' | 'customer_evaluation_prompt' | 'hotfix_overdue' | 'calendar_event' | 'suggestion_update';
   targetId?: string;
   recipientId: string;
   timestamp: string;
@@ -61,6 +61,7 @@ export interface NotificationSettings {
   customer_evaluation_prompt: boolean;
   hotfix_overdue: boolean;
   calendar_event: boolean;
+  suggestion_update: boolean;
   osNotificationsEnabled: boolean;
 }
 
@@ -172,6 +173,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   customer_evaluation_prompt: true,
   hotfix_overdue: true,
   calendar_event: true,
+  suggestion_update: true,
   osNotificationsEnabled: true,
 };
 
@@ -182,7 +184,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
 // O pedido de avaliação de cliente ('customer_evaluation_prompt') saiu junto
 // com a funcionalidade (2026-11-13): avisos antigos desse tipo somem do sino.
 export function isBellNotification(type: string): boolean {
-  return type.startsWith('ticket_') || type.startsWith('internal_ticket_');
+  return type.startsWith('ticket_') || type.startsWith('internal_ticket_') || type === 'suggestion_update';
 }
 
 export function getNotificationTargetHref(notif: Pick<AppNotification, 'type' | 'targetId'>, isCompanyUser: boolean): string | null {
@@ -195,6 +197,8 @@ export function getNotificationTargetHref(notif: Pick<AppNotification, 'type' | 
   if (notif.type === 'internal_chat_message') return '/chat-internal';
   if (notif.type.startsWith('internal_ticket_')) return `/internal-tickets/${notif.targetId}`;
   if (notif.type === 'hotfix_overdue') return '/settings?tab=hotfixes';
+  // Sugestão do próprio usuário (status/resposta mudou): abre o detalhe na aba Sugestões.
+  if (notif.type === 'suggestion_update') return `/novidades?aba=sugestoes&sugestao=${notif.targetId}`;
   // O destino é o link do evento/reunião do Google (em meta.eventUrl),
   // externo ao SSX Desk — não faz sentido navegar a aba inteira pra lá só por
   // causa da notificação nativa do SO clicada em segundo plano. Quem quer

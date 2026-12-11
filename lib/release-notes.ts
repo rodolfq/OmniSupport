@@ -20,6 +20,7 @@ export type ReleaseNoteArea =
   | 'Chat com Cliente'
   | 'Chat Interno'
   | 'Integrações'
+  | 'Relatórios'
   | 'Geral';
 
 export type ReleaseNoteKind = 'novidade' | 'melhoria' | 'correcao';
@@ -278,6 +279,58 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
   {
     seq: 28,
+    date: '2026-12-11',
+    area: 'Geral',
+    kind: 'novidade',
+    title: 'Sugestões: envie ideias e relate erros aqui mesmo',
+    description: 'Nesta tela, na aba "Sugestões", você envia uma ideia de melhoria ou relata um erro, com prints (cole com Ctrl+V), arquivos e links, e vota nas ideias dos colegas. Em "Minhas" ficam tudo o que você enviou e a resposta da equipe; você é avisado no sininho quando o status muda ou chega resposta. Relatos de erro só você e quem faz a triagem veem, e a ideia pode ser enviada sem mostrar seu nome.',
+  },
+  {
+    seq: 29,
+    date: '2026-12-11',
+    area: 'Geral',
+    kind: 'novidade',
+    title: 'Triagem de sugestões',
+    description: 'Quem faz a triagem tem a aba "Triagem" em Novidades: muda status e prioridade, responde publicamente (o autor é avisado), escreve nota interna, marca favorita, oculta da lista e indica duplicada de outra sugestão.',
+    permission: Permission.SUGGESTIONS_MANAGE,
+  },
+  {
+    seq: 30,
+    date: '2026-12-11',
+    area: 'Relatórios',
+    kind: 'novidade',
+    title: 'Relatório de Sugestões e Melhorias',
+    description: 'Em Relatórios, o card "Sugestões e Melhorias" mostra o que chegou, as decisões, o que foi entregue, os módulos com mais demanda e os erros em aberto, com atalhos de período. Dá para baixar o relatório em PDF e montar o PDF "Novidades para divulgar", escolhendo as melhorias que entram.',
+    permission: Permission.REPORTS_SUGGESTIONS,
+  },
+  {
+    seq: 31,
+    date: '2026-12-11',
+    area: 'Tickets Internos',
+    kind: 'melhoria',
+    title: 'Link do ticket interno mais curto e colar arquivos na nota',
+    description: 'O endereço do ticket interno aberto passou a mostrar o número do ticket, igual ao link do botão "Copiar link". No campo de nota, além de imagens, agora dá para colar (Ctrl+V) ou arrastar qualquer arquivo — ele entra como anexo da nota.',
+    permission: Permission.INTERNAL_TICKETS_VIEW,
+  },
+  {
+    seq: 32,
+    date: '2026-12-11',
+    area: 'Chamados',
+    kind: 'melhoria',
+    title: 'Filtro "Em aberto" em Meus Chamados',
+    description: 'Em Meus Chamados, o filtro que se chamava "Todos" passou a se chamar "Em aberto", que é o que ele mostra: todos os chamados, menos os finalizados. Para ver os finalizados, use o filtro "Finalizado".',
+  },
+  {
+    seq: 33,
+    date: '2026-12-11',
+    area: 'Geral',
+    kind: 'novidade',
+    title: 'Exportar a Triagem em Excel ou PDF',
+    description: 'Na aba Triagem de Novidades, o botão "Exportar" gera a lista filtrada em planilha Excel (todas as colunas, com filtro, cabeçalho fixo e uma aba de resumo) ou em PDF (capa com indicadores, distribuições e uma ficha por item). O arquivo respeita os filtros e a ordem que estão na tela.',
+    permission: Permission.SUGGESTIONS_MANAGE,
+  },
+  {
+    seq: 34,
     date: '2026-12-09',
     area: 'Tickets Internos',
     kind: 'correcao',
@@ -286,7 +339,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     permission: Permission.INTERNAL_GUT_MANAGE,
   },
   {
-    seq: 29,
+    seq: 35,
     date: '2026-12-09',
     area: 'Chamados',
     kind: 'correcao',
@@ -295,7 +348,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     permission: Permission.OUTSIDE_QUEUE_VIEW,
   },
   {
-    seq: 30,
+    seq: 36,
     date: '2026-12-09',
     area: 'Tickets Internos',
     kind: 'melhoria',

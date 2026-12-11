@@ -1,5 +1,6 @@
 import { getCurrentActionUser, getActorEffectivePermissions } from './server-auth';
 import { isScheduledInTodayGiro } from './services/giro-service';
+import { canUseSuggestions } from './suggestions';
 
 /**
  * Checagens de permissão por domínio, compartilhadas por rotas de API e pelas
@@ -86,4 +87,38 @@ export function assertCanManageInternalQueues(): Promise<PermissionCheck> {
 /** Converte a checagem no status HTTP correto: 401 sem sessão, 403 sem direito. */
 export function permissionErrorStatus(error: string): number {
   return error === 'Sessão inválida.' ? 401 : 403;
+}
+
+/**
+ * Sugestões (aba de /novidades, 2026-12-11). Usar (enviar, votar, ver as
+ * próprias) vale para quem enxerga a tela Novidades — papel de equipe —, sem
+ * permissão própria (decisão do usuário). A regra é UMA só, canUseSuggestions
+ * em lib/suggestions.ts, também usada pela tela.
+ */
+export async function assertCanUseSuggestions(): Promise<PermissionCheck> {
+  const actor = await getCurrentActionUser();
+  if (!actor) return { ok: false, error: 'Sessão inválida.' };
+  if (!canUseSuggestions(actor.role)) return { ok: false, error: 'Sugestões estão disponíveis só para a equipe.' };
+  return { ok: true, actor };
+}
+
+/** Triagem. Implica o uso comum (quem faz triagem também envia e vota). */
+export async function assertCanManageSuggestions(): Promise<PermissionCheck> {
+  const base = await assertCanUseSuggestions();
+  if (!base.ok) return base;
+  if (base.actor.role === 'Administrador') return base;
+  const permissions = await getActorEffectivePermissions(base.actor.id);
+  if (!permissions.includes('suggestions:manage')) return { ok: false, error: 'Você não tem permissão para fazer a triagem de sugestões.' };
+  return base;
+}
+
+/** true quando o ator pode fazer triagem — usado para decidir o que mostrar (Erros de todos, nota interna). */
+export async function actorCanManageSuggestions(actor: { id: string; role: string }): Promise<boolean> {
+  if (actor.role === 'Administrador') return true;
+  const permissions = await getActorEffectivePermissions(actor.id);
+  return permissions.includes('suggestions:manage');
+}
+
+export function assertCanViewSuggestionsReport(): Promise<PermissionCheck> {
+  return assertPermission('reports:suggestions', 'Você não tem permissão para ver o relatório de sugestões.');
 }

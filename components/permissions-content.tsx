@@ -121,6 +121,13 @@ const permissionGroups = [
     ]
   },
   {
+    id: 'suggestions',
+    title: 'Sugestões',
+    permissions: [
+      { id: Permission.SUGGESTIONS_MANAGE, label: 'Triagem de sugestões', desc: 'Permite mudar status e prioridade, responder publicamente, escrever nota interna, ocultar e marcar duplicada nas sugestões e erros relatados em Novidades > Sugestões. Vê também os relatos de erro de todos. Enviar e votar não precisam de permissão: vale para toda a equipe' },
+    ]
+  },
+  {
     id: 'team',
     title: 'Equipe & Acessos',
     permissions: [
@@ -159,6 +166,7 @@ const permissionGroups = [
       { id: Permission.REPORTS_INTERNAL, label: 'Relatório de tickets internos', desc: 'Permite ver o relatório completo de tickets internos (entregas, atrasos, reprovações de QA e regra de 2 dias)' },
       { id: Permission.REPORTS_RANKING_CONFIG, label: 'Configurar pontuação do ranking', desc: 'Altera os pesos do ranking de analistas (itens, tags e bad). Afeta o ranking de todo o time' },
       { id: Permission.REPORTS_AUDIT_LOG, label: 'Log de Auditoria', desc: 'Permite ver o histórico de ações de todos os usuários — dado mais sensível que o resto de Relatórios' },
+      { id: Permission.REPORTS_SUGGESTIONS, label: 'Relatório de sugestões', desc: 'Permite ver o relatório de Sugestões e Melhorias (entradas, decisões, entregas, erros em aberto). Exportar o PDF exige também "Exportar relatórios"' },
     ]
   }
 ];

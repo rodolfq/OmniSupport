@@ -214,9 +214,12 @@ function AttachmentsTabItem({ attachment }: { attachment: Attachment }) {
   return <a href={attachment.url} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>;
 }
 
-export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCreated }: {
+export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCreated, onCanonicalRef }: {
   ticketRef: string;
   onClose: () => void;
+  // Número do ticket (11253) depois de carregar — o host troca a URL pelo
+  // mesmo número do "Copiar link". Ver internal-ticket-modal-host.tsx.
+  onCanonicalRef?: (ref: string) => void;
   creating?: InternalTicketCreateDraft | null;
   // Ticket criado: recebe o id formatado (int-0001) — quem abriu decide o que
   // mostrar em seguida.
@@ -585,6 +588,13 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
   const pendingCopyMsgRef = React.useRef<Message | null>(null);
 
   const ticketId = ticketRef;
+
+  // Avisa o host o número do ticket, para a barra de endereço mostrar o mesmo
+  // link simples do "Copiar link" (?internalTicket=11253 em vez do uuid).
+  const canonicalNumber = ticket?.internalTicketNumber;
+  useEffect(() => {
+    if (!isCreating && canonicalNumber) onCanonicalRef?.(String(canonicalNumber));
+  }, [canonicalNumber, isCreating]);
 
   const fetchTicket = useCallback(async () => {
     if (!ticketId || !currentUser) return;
@@ -2269,7 +2279,7 @@ export function InternalTicketDetailModal({ ticketRef, onClose, creating, onCrea
                 ))}
               </div>
             )}
-            <RichEditor key={composerKey} toolbar="basic" content="" onChange={onNoteDraft} placeholder="Digite sua nota interna... (@ para marcar alguém)" minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} onPasteImages={handleNotePasteImages} />
+            <RichEditor key={composerKey} toolbar="basic" content="" onChange={onNoteDraft} placeholder="Digite sua nota interna... (@ para marcar alguém · cole ou arraste arquivos)" minHeight="80px" maxHeight="35vh" mentionItems={mentionItems} onPasteImages={handleNotePasteImages} />
             <div className="flex justify-between items-center mt-3">
               <button onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="px-1 py-1 text-xs font-bold text-[var(--note-text)] hover:underline flex items-center gap-1 disabled:opacity-50">
                 {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />} {isUploading ? 'ENVIANDO...' : 'ANEXAR'}
