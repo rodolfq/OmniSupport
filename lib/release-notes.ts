@@ -364,6 +364,15 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Colunas do Kanban mais altas',
     description: 'As colunas dos quadros Kanban (Dashboard, Meus Chamados e Tickets Internos) ficaram bem mais altas, ocupando quase a altura da tela: cabem muito mais cards de uma vez, sem precisar rolar dentro da coluna.',
   },
+  {
+    seq: 38,
+    date: '2026-12-11',
+    area: 'Chat com Cliente',
+    kind: 'correcao',
+    title: 'Tela não trava mais depois de usar o chat em modo foco',
+    description: 'Ao fechar o chat com Esc enquanto ele estava maximizado (modo foco), os botões da página (menu, Giro e outros) paravam de responder até o chat ser aberto de novo. Agora o Esc primeiro sai do modo foco, mantendo a conversa aberta, e fechar o chat sempre deixa a página funcionando.',
+    permission: Permission.OUTSIDE_QUEUE_VIEW,
+  },
 ];
 
 /** Maior seq existente — teto do "já vi" gravado pelo servidor. */

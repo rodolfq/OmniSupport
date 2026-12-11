@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Atualização do banco de produção — Sugestões — SSX Desk</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<style>
+  .code-block {
+    background: #0B1220; color: #D6E4F0; font-family: 'Consolas', 'SF Mono', 'Menlo', monospace;
+    font-size: 9.6px; line-height: 1.5; padding: 11px 14px; border-radius: 10px;
+    margin: 4px 0 12px 0; white-space: pre-wrap; word-break: break-word; break-inside: avoid;
+  }
+  .code-block .c { color: #64748B; }
+  .code-block .k { color: #7EEFDD; }
+  .code-label {
+    font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-3); margin: 10px 0 5px 0;
+  }
+  table.ptable { width: 100%; border-collapse: collapse; margin: 4px 0 12px 0; font-size: 11px; }
+  table.ptable th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); font-weight: 800; padding: 6px 8px; border-bottom: 2px solid var(--border); }
+  table.ptable td { padding: 5px 8px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: top; }
+  table.ptable td.name { font-family: 'Consolas', monospace; font-weight: 700; color: var(--navy); white-space: nowrap; }
+  .badge { display: inline-block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .badge.req { background: var(--danger-bg); color: var(--danger); }
+  .badge.opt { background: var(--info-bg); color: var(--navy-2); }
+  .badge.no { background: var(--ok-bg); color: var(--teal-strong); }
+  .flow-step { display: flex; gap: 12px; margin: 0 0 5px 0; break-inside: avoid; }
+  .flow-step .fnum {
+    width: 26px; height: 26px; border-radius: 8px; background: var(--navy); color: white;
+    font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+  }
+  .flow-step .fbody { flex: 1; min-width: 0; }
+  .flow-step .ftitle { font-size: 13px; font-weight: 800; color: var(--navy); margin-bottom: 1px; }
+  .flow-step .fdesc { font-size: 11.5px; color: var(--text-2); }
+  code { font-family: 'Consolas', monospace; font-size: 0.92em; background: var(--page-bg); border: 1px solid var(--border); border-radius: 5px; padding: 0 4px; color: var(--navy); }
+</style>
+</head>
+<body>
+
+<!-- ============ CAPA ============ -->
+<div class="page cover">
+  <div class="glow"></div>
+  <div class="brand-mark"><div class="dot"></div><span>SSX Desk</span></div>
+  <div>
+    <div class="kicker">Guia Técnico · Banco de dados · Publicação de 11/12/2026</div>
+    <h1>Atualização do<br>banco de produção</h1>
+    <div class="role-pill">⚙ Uso: quem aplica SQL no banco de produção</div>
+    <p class="lede">O que precisa rodar no banco para a publicação de Sugestões, Triagem, exportação, relatório de Sugestões e ajustes de permissão — e o que não precisa de nada além do código novo.</p>
+  </div>
+  <div class="cover-footer">
+    <div class="meta"><b>SSX Desk</b>Plataforma de Atendimento ao Cliente</div>
+    <div class="meta"><b>Arquivo</b>migrations/suggestions.sql</div>
+  </div>
+</div>
+
+<!-- ============ 01 RESUMO ============ -->
+<div class="page">
+  <div class="page-head"><span class="tag">Capítulo 01 · Resumo</span><span class="brand">SSX Desk · Atualização do banco</span></div>
+  <div class="section-icon-row"><div class="section-icon">🧭</div><h2 class="section-title mt-0">O que rodar e o que não</h2></div>
+  <p class="section-lede">Só uma migration é obrigatória. O resto da publicação é código.</p>
+
+  <table class="ptable">
+    <tr><th>Item da publicação</th><th>Banco</th><th>Observação</th></tr>
+    <tr><td><b>Sugestões, Triagem e votos</b> (abas em Novidades)</td><td><span class="badge req">Obrigatório</span></td><td>Rodar <code>migrations/suggestions.sql</code> (capítulo 02).</td></tr>
+    <tr><td><b>Relatório Sugestões e Melhorias</b></td><td><span class="badge req">Mesma migration</span></td><td>Lê as mesmas tabelas; nada a mais.</td></tr>
+    <tr><td><b>Exportar a Triagem</b> (XLSX e PDF)</td><td><span class="badge req">Mesma migration</span></td><td>Lê as mesmas tabelas; nada a mais.</td></tr>
+    <tr><td><b>Permissões novas</b> (Triagem e relatório)</td><td><span class="badge opt">Opcional</span></td><td>Conceder a quem precisar — pela tela ou por SQL (capítulo 03).</td></tr>
+    <tr><td><b>Correções de permissão</b> (auditoria)</td><td><span class="badge no">Nada</span></td><td>Só código: rotas que expunham dados a clientes passaram a ser fechadas no servidor.</td></tr>
+    <tr><td><b>Layout responsivo</b> e filtro <b>"Em aberto"</b></td><td><span class="badge no">Nada</span></td><td>Só código.</td></tr>
+  </table>
+
+  <div class="callout info"><span class="ico">ℹ</span><p><b>Sem a migration, nada quebra.</b> As abas Sugestões/Triagem e o relatório mostram "indisponível"; o sino de notificações e o resto do sistema seguem normais. Mesmo assim, rode junto com a publicação.</p></div>
+
+  <h3 class="sub-title"><span class="num">i</span>Ordem recomendada</h3>
+  <div class="flow-step"><div class="fnum">1</div><div class="fbody"><div class="ftitle">Backup</div><div class="fdesc">Faça um dump do banco de produção antes de qualquer comando.</div></div></div>
+  <div class="flow-step"><div class="fnum">2</div><div class="fbody"><div class="ftitle">Rodar a migration</div><div class="fdesc">Execute o bloco do capítulo 02 inteiro (ele já vem com <code>BEGIN</code>/<code>COMMIT</code>).</div></div></div>
+  <div class="flow-step"><div class="fnum">3</div><div class="fbody"><div class="ftitle">Conferir</div><div class="fdesc">Rode a consulta de conferência do fim do capítulo 02.</div></div></div>
+  <div class="flow-step"><div class="fnum">4</div><div class="fbody"><div class="ftitle">Publicar o código</div><div class="fdesc">De preferência logo em seguida (ou junto).</div></div></div>
+  <div class="flow-step"><div class="fnum">5</div><div class="fbody"><div class="ftitle">Conceder as permissões (se quiser)</div><div class="fdesc">Capítulo 03 — decisão de quem administra os perfis.</div></div></div>
+
+  <div class="callout warn"><span class="ico">⚠</span><p><b>Não use o runner de migrations sem argumento</b> (<code>scripts/run-migrations.js</code>): o registro de controle está vazio e ele tentaria reaplicar todo o histórico. Rode este arquivo isoladamente. E nunca rode <code>schema_postgres.sql</code> em produção — ele apaga tabelas.</p></div>
+
+  <div class="callout tip"><span class="ico">✓</span><p><b>Seguro para repetir.</b> A migration só cria coisas novas (<code>IF NOT EXISTS</code>), não apaga nem altera dado existente. Rodar duas vezes não causa problema.</p></div>
+
+  <div class="page-foot"><span>SSX Desk</span><span>01 — Resumo</span></div>
+</div>
+
+<!-- ============ 02 MIGRATION ============ -->
+<div class="page">
+  <div class="page-head"><span class="tag">Capítulo 02 · Obrigatório</span><span class="brand">SSX Desk · Atualização do banco</span></div>
+  <div class="section-icon-row"><div class="section-icon">🗄</div><h2 class="section-title mt-0">Criar as tabelas de Sugestões</h2></div>
+  <p class="section-lede">Conteúdo de <code>migrations/suggestions.sql</code>, dentro de uma transação. Parte 1 de 2.</p>
+
+  <div class="code-label">Parte 1 — sequência e tabela principal</div>
+  <div class="code-block"><span class="k">BEGIN;</span>
+
+CREATE SEQUENCE IF NOT EXISTS public.suggestion_seq START 1;
+
+CREATE TABLE IF NOT EXISTS public.suggestions (
+  id UUID PRIMARY KEY DEFAULT md5(random()::text || clock_timestamp()::text)::uuid,
+  number INTEGER NOT NULL DEFAULT nextval('public.suggestion_seq') UNIQUE,
+  type TEXT NOT NULL CHECK (type IN ('ideia', 'erro')),
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 5 AND 140),
+  description TEXT NOT NULL CHECK (char_length(description) BETWEEN 10 AND 8000),
+  module TEXT,
+  impact TEXT CHECK (impact IS NULL OR (impact IN ('baixo', 'medio', 'alto'))),
+  links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  author_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  anonymous BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'nova' CHECK (status IN (
+    'nova', 'em_analise', 'planejada', 'em_desenvolvimento', 'concluida',
+    'ja_existia', 'nao_era_erro', 'nao_sera_feito', 'cancelado', 'duplicada')),
+  priority TEXT CHECK (priority IS NULL OR priority IN ('baixa', 'media', 'alta', 'critica')),
+  favorite BOOLEAN NOT NULL DEFAULT FALSE,
+  hidden BOOLEAN NOT NULL DEFAULT FALSE,
+  internal_note TEXT,
+  public_reply TEXT,
+  replied_at TIMESTAMPTZ,
+  replied_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  duplicate_of UUID REFERENCES public.suggestions(id) ON DELETE SET NULL,
+  votes_count INTEGER NOT NULL DEFAULT 0 CHECK (votes_count &gt;= 0),
+  first_reviewed_at TIMESTAMPTZ,
+  done_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT suggestions_anonymous_only_ideia CHECK (NOT anonymous OR type = 'ideia'),
+  CONSTRAINT suggestions_impact_only_erro CHECK (impact IS NULL OR type = 'erro'),
+  CONSTRAINT suggestions_nao_era_erro_only_erro CHECK (status &lt;&gt; 'nao_era_erro' OR type = 'erro'),
+  CONSTRAINT suggestions_links_array CHECK (jsonb_typeof(links) = 'array'),
+  CONSTRAINT suggestions_attachments_array CHECK (jsonb_typeof(attachments) = 'array')
+);
+
+CREATE INDEX IF NOT EXISTS idx_suggestions_type_status ON public.suggestions (type, status);
+CREATE INDEX IF NOT EXISTS idx_suggestions_author ON public.suggestions (author_id);
+CREATE INDEX IF NOT EXISTS idx_suggestions_created ON public.suggestions (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_suggestions_done ON public.suggestions (done_at) WHERE done_at IS NOT NULL;</div>
+
+  <div class="callout info"><span class="ico">→</span><p>Continua na próxima página, <b>no mesmo comando</b>: cole as duas partes juntas e execute de uma vez, até o <code>COMMIT</code>.</p></div>
+
+  <div class="page-foot"><span>SSX Desk</span><span>02 — Migration (parte 1)</span></div>
+</div>
+
+<div class="page">
+  <div class="page-head"><span class="tag">Capítulo 02 · Obrigatório</span><span class="brand">SSX Desk · Atualização do banco</span></div>
+  <div class="section-icon-row"><div class="section-icon">🗄</div><h2 class="section-title mt-0">Criar as tabelas de Sugestões</h2></div>
+  <p class="section-lede">Parte 2 de 2 — votos, histórico de status e conferência.</p>
+
+  <div class="code-label">Parte 2 — votos e histórico de status</div>
+  <div class="code-block">CREATE TABLE IF NOT EXISTS public.suggestion_votes (
+  suggestion_id UUID NOT NULL REFERENCES public.suggestions(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (suggestion_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_suggestion_votes_user ON public.suggestion_votes (user_id);
+CREATE INDEX IF NOT EXISTS idx_suggestion_votes_created ON public.suggestion_votes (created_at);
+
+CREATE TABLE IF NOT EXISTS public.suggestion_status_history (
+  id UUID PRIMARY KEY DEFAULT md5(random()::text || clock_timestamp()::text)::uuid,
+  suggestion_id UUID NOT NULL REFERENCES public.suggestions(id) ON DELETE CASCADE,
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  changed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_suggestion_status_history_sugg
+  ON public.suggestion_status_history (suggestion_id, changed_at);
+CREATE INDEX IF NOT EXISTS idx_suggestion_status_history_changed
+  ON public.suggestion_status_history (changed_at);
+
+<span class="k">COMMIT;</span></div>
+
+  <div class="code-label">Conferência — as três colunas devem vir preenchidas</div>
+  <div class="code-block">SELECT to_regclass('public.suggestions'),
+       to_regclass('public.suggestion_votes'),
+       to_regclass('public.suggestion_status_history');</div>
+
+  <div class="code-label">Opcional — registrar no controle de migrations</div>
+  <div class="code-block"><span class="c">-- só se a tabela public.schema_migrations existir em produção</span>
+INSERT INTO public.schema_migrations (filename, applied_at, applied_by)
+VALUES ('suggestions.sql', NOW(), 'manual')
+ON CONFLICT DO NOTHING;</div>
+
+  <div class="callout danger"><span class="ico">!</span><p><b>Se der erro no meio</b>, o <code>BEGIN</code>/<code>COMMIT</code> garante que nada fica pela metade: rode <code>ROLLBACK;</code>, veja a mensagem e repita. Um erro comum é colar só uma das partes.</p></div>
+
+  <div class="page-foot"><span>SSX Desk</span><span>02 — Migration (parte 2)</span></div>
+</div>
+
+<!-- ============ 03 PERMISSÕES ============ -->
+<div class="page">
+  <div class="page-head"><span class="tag">Capítulo 03 · Opcional</span><span class="brand">SSX Desk · Atualização do banco</span></div>
+  <div class="section-icon-row"><div class="section-icon">🔐</div><h2 class="section-title mt-0">Permissões novas</h2></div>
+  <p class="section-lede">Criadas sem dar a ninguém automaticamente, porque são acessos novos.</p>
+
+  <table class="ptable">
+    <tr><th>Permissão</th><th>Libera</th></tr>
+    <tr><td class="name">suggestions:manage</td><td>Aba <b>Triagem</b>: mudar status e prioridade, responder, nota interna, ocultar, favoritar, marcar duplicada e exportar XLSX/PDF.</td></tr>
+    <tr><td class="name">reports:suggestions</td><td>Relatório <b>Sugestões e Melhorias</b> em Relatórios. Os PDFs do relatório também exigem "Exportar relatórios".</td></tr>
+  </table>
+
+  <div class="callout info"><span class="ico">ℹ</span><p><b>Enviar, votar e ver as próprias sugestões não exige permissão:</b> vale para toda a equipe que vê Novidades. Sem conceder as duas acima, só o Administrador vê a Triagem e o relatório.</p></div>
+
+  <p>O caminho mais simples é pela tela: <b>Configurações → Equipes &amp; Permissões</b>. Por SQL, primeiro liste os perfis:</p>
+
+  <div class="code-label">1 — Ver os perfis e os ids</div>
+  <div class="code-block">SELECT rp.id, rp.name, it.name AS equipe
+FROM public.role_permissions rp
+LEFT JOIN public.internal_teams it ON it.id = rp.internal_team_id
+ORDER BY equipe NULLS FIRST, rp.name;</div>
+
+  <div class="code-label">2 — Conceder ao perfil escolhido (pelo id)</div>
+  <div class="code-block">UPDATE public.role_permissions
+SET permissions = array_append(permissions, 'suggestions:manage')
+WHERE id = '<span class="k">&lt;id-do-perfil&gt;</span>' AND NOT ('suggestions:manage' = ANY(permissions));
+
+UPDATE public.role_permissions
+SET permissions = array_append(permissions, 'reports:suggestions')
+WHERE id = '<span class="k">&lt;id-do-perfil&gt;</span>' AND NOT ('reports:suggestions' = ANY(permissions));</div>
+
+  <div class="callout warn"><span class="ico">⚠</span><p><b>Use o id, não o nome:</b> pode haver dois perfis "Suporte" em equipes diferentes. Quem recebe <code>reports:suggestions</code> também precisa ter acesso à tela de Relatórios para enxergar o card.</p></div>
+
+  <div class="page-foot"><span>SSX Desk</span><span>03 — Permissões</span></div>
+</div>
+
+<!-- ============ 04 OUTRAS MIGRATIONS ============ -->
+<div class="page">
+  <div class="page-head"><span class="tag">Capítulo 04 · Conferência</span><span class="brand">SSX Desk · Atualização do banco</span></div>
+  <div class="section-icon-row"><div class="section-icon">🔎</div><h2 class="section-title mt-0">Outras migrations de dezembro</h2></div>
+  <p class="section-lede">De publicações anteriores, marcadas como "aplicar na publicação". Vale confirmar se já rodaram.</p>
+
+  <div class="code-label">Consulta de conferência</div>
+  <div class="code-block">SELECT
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'internal_tickets' AND column_name = 'gut_g')                 AS gut,
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'internal_tickets' AND column_name = 'not_a_bug')             AS nao_e_bug,
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'profiles' AND column_name = 'release_notes_seen_seq')        AS novidades_visto,
+  to_regclass('public.ai_embeddings') IS NULL                                              AS embeddings_removidos,
+  (SELECT count(*) FROM public.internal_ticket_queues WHERE is_development)                AS filas_no_gut;</div>
+
+  <table class="ptable">
+    <tr><th>Coluna do resultado</th><th>Se vier <code>false</code>, falta rodar</th><th>Sobre</th></tr>
+    <tr><td class="name">gut</td><td class="name">internal_ticket_gut.sql</td><td>Matriz GUT do ticket interno. Precisa estar aplicada <b>antes</b> do código que a usa.</td></tr>
+    <tr><td class="name">nao_e_bug</td><td class="name">internal_ticket_not_a_bug.sql</td><td>Caixa "Não é um bug" do ticket interno.</td></tr>
+    <tr><td class="name">novidades_visto</td><td class="name">profile_release_notes_seen.sql</td><td>Aviso de Novidades no primeiro acesso.</td></tr>
+    <tr><td class="name">embeddings_removidos</td><td class="name">remove_ai_embeddings.sql</td><td>Remove a fila de embeddings do Agente de IA (que cresce sem parar).</td></tr>
+  </table>
+
+  <div class="callout warn"><span class="ico">⚠</span><p><b><code>internal_ticket_gut_all_queues.sql</code> é diferente:</b> ele só marca filas como "Participa do GUT" (todas menos Suporte). Se <code>filas_no_gut</code> já vier com o número esperado, <b>não rode de novo</b> — ele remarcaria filas que alguém tenha desmarcado na tela. Dá para ajustar as filas pela tela de Filas de Ticket Interno.</p></div>
+
+  <div class="callout info"><span class="ico">ℹ</span><p>Cada arquivo fica em <code>migrations/</code> no repositório. Rode um por vez, dentro de <code>BEGIN</code>/<code>COMMIT</code>, sempre com backup antes.</p></div>
+
+  <div class="page-foot"><span>SSX Desk</span><span>04 — Outras migrations</span></div>
+</div>
+
+</body>
+</html>

@@ -375,7 +375,14 @@ export function ChatWidget() {
 
   // Use isOmniChatOpen directly instead of syncing with a local isMinimized state
   const isMinimized = !isOmniChatOpen;
-  const setIsMinimized = (minimized: boolean) => setIsOmniChatOpen(!minimized);
+  // Minimizar sempre sai do modo foco (2026-12-11): minimizado com isExpanded
+  // ainda true, o casco do chat continuava "fixed inset-0" — uma camada
+  // invisível sobre a página inteira que engolia todo clique (menu, Giro...)
+  // até a pessoa reabrir o chat. Ver também isFullScreen, mais abaixo.
+  const setIsMinimized = (minimized: boolean) => {
+    if (minimized) setIsExpanded(false);
+    setIsOmniChatOpen(!minimized);
+  };
 
   // Posição livre do botão flutuante (null = ainda no canto padrão,
   // inferior direito). Carregada uma vez do localStorage já com clamp pro
@@ -1245,6 +1252,11 @@ export function ChatWidget() {
       setIsQuickRepliesOpen(false);
     } else if (chatAttachments.length > 0) {
       setChatAttachments([]);
+    } else if (isExpanded) {
+      // Modo foco: o Esc sai do modo foco (como o "⌄" do cabeçalho), mantendo
+      // a conversa aberta — antes caía na cadeia abaixo e podia minimizar o
+      // chat ainda em modo foco, deixando a página inteira sem clique.
+      setIsExpanded(false);
     } else if (activeOmniChatId) {
       setActiveOmniChatId(null);
     } else if (chatFilter === 'me') {
@@ -1258,7 +1270,7 @@ export function ChatWidget() {
     activeOmniChatId, chatFilter, setActiveOmniChatId, chatAttachments,
     isNewChatModalOpen, isFinishModalOpen, isDuplicateModalOpen, isConfirmNewTicketOpen,
     isLinkTicketModalOpen, isMoreActionsOpen, isChatInfoModalOpen, isEditContactModalOpen,
-    isLinkModalOpen, isQuickRepliesOpen, previewAttachment
+    isLinkModalOpen, isQuickRepliesOpen, previewAttachment, isExpanded
   ]);
 
   useEffect(() => {
@@ -3058,7 +3070,10 @@ useEffect(() => {
   // página de Chat Interno mostrando os chats — não a caixa flutuante de
   // 90vw/85vh de antes. Mesmo tratamento do fullscreen mobile, só que também
   // disparado no desktop por isExpanded.
-  const isFullScreen = isMobileFullScreen || isExpanded;
+  // `&& !isMinimized`: tela cheia só com o chat ABERTO. Minimizado, o casco
+  // tem de voltar a ser só o botão flutuante — senão vira uma camada
+  // invisível sobre a página inteira (2026-12-11, ver setIsMinimized).
+  const isFullScreen = isMobileFullScreen || (isExpanded && !isMinimized);
   // Lista "em andamento" visível como coluna ao lado da conversa — maximizado
   // (isExpanded, sempre tela cheia) ou pelo toggle novo do painel flutuante
   // (isSidePanelOpen, só faz sentido com uma conversa selecionada).
